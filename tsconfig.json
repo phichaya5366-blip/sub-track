@@ -1,0 +1,44 @@
+{
+  "include": [
+    "frontend/**/*.ts",
+    "frontend/**/*.tsx",
+    "backend/**/*.ts",
+    "backend/**/*.tsx",
+    "vite.config.ts",
+    "eslint.config.js"
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+
+    /* Bundler mode */
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": false,
+    "noEmit": true,
+
+    /* Linting */
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "paths": {
+      "@/components/*": ["./frontend/components/*"],
+      "@/routes/*": ["./frontend/routes/*"],
+      "@/hooks/*": ["./frontend/hooks/*"],
+      "@/styles/*": ["./frontend/styles/*"],
+      "@/lib/*": ["./frontend/lib/*"],
+      "@/integrations/*": ["./backend/integrations/*"],
+      "@/start": ["./frontend/start.ts"],
+      "@/router": ["./frontend/router.tsx"],
+      "@/routeTree.gen": ["./frontend/routeTree.gen.ts"],
+      "@/server": ["./backend/server.ts"],
+      "@/*": ["./*"]
+    }
+  }
+}
