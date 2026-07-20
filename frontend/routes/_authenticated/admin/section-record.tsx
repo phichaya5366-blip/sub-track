@@ -145,6 +145,12 @@ function getBmiCategoryTh(bmi: number | null) {
 function SectionRecordPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+
+  const triggerBackgroundSync = () => {
+    const savedUrl = typeof window !== "undefined" ? localStorage.getItem("srm_google_sheet_url") : null;
+    if (savedUrl) fetch(savedUrl, { mode: "no-cors" }).catch(() => {});
+  };
+
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -245,10 +251,20 @@ function SectionRecordPage() {
     },
     onSuccess: () => {
       toast.success("เพิ่มนัดหมายแล้ว");
+      triggerBackgroundSync();
       qc.invalidateQueries({ queryKey: ["sessions"] });
       setCreateOpen(false);
       setCreateSubjectId("");
       setAppointmentDate("");
+      
+      const googleSheetUrl = localStorage.getItem("srm_google_sheet_url");
+      if (googleSheetUrl) {
+        fetch(googleSheetUrl, {
+          method: "POST",
+          mode: "no-cors",
+          body: JSON.stringify({ trigger: true }),
+        }).catch(() => {});
+      }
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -296,7 +312,7 @@ function SectionRecordPage() {
     queryFn: async () => {
       const { data } = await supabase
         .from("subjects")
-        .select("id, first_name, last_name, status")
+        .select("id, first_name, last_name, status, subject_code")
         .eq("status", "approved");
       return data ?? [];
     },
@@ -432,6 +448,7 @@ function SectionRecordPage() {
     },
     onSuccess: () => {
       toast.success("แก้ไขนัดหมายเรียบร้อย");
+      triggerBackgroundSync();
       qc.invalidateQueries({ queryKey: ["sessions"] });
       setEditingSession(null);
     },
@@ -445,6 +462,7 @@ function SectionRecordPage() {
     },
     onSuccess: () => {
       toast.success("ลบนัดหมายแล้ว");
+      triggerBackgroundSync();
       qc.invalidateQueries({ queryKey: ["sessions"] });
       // Clear active selection if deleted
       if (selectedSessionId === selectedSessionId) {
@@ -1077,7 +1095,7 @@ function SectionRecordPage() {
                 <SelectContent>
                   {subjects.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.first_name} {s.last_name}
+                      {s.subject_code ? `${s.subject_code} ` : ""}{s.first_name} {s.last_name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1188,7 +1206,7 @@ function SectionRecordPage() {
                 <SelectContent>
                   {subjects.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.first_name} {s.last_name}
+                      {s.subject_code ? `${s.subject_code} ` : ""}{s.first_name} {s.last_name}
                     </SelectItem>
                   ))}
                   {subjects.length === 0 && (

@@ -1127,11 +1127,13 @@ function SubjectsPage() {
             month: "short",
             year: "numeric",
           });
+          const h = schedDate.getHours();
+          const periodStr = h < 12 ? " (เช้า)" : " (บ่าย)";
           trialTimeStr =
             schedDate.toLocaleTimeString("th-TH", {
               hour: "2-digit",
               minute: "2-digit",
-            }) + " น.";
+            }) + " น." + periodStr;
         }
 
         return {
@@ -1230,6 +1232,72 @@ function SubjectsPage() {
           }));
       });
 
+      const bodyCompositionPayload = approvedRows.map((r: any) => {
+        const sortedVitals = [...(r.vitals || [])].sort(
+          (a: any, b: any) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime(),
+        );
+        const latestVital = sortedVitals[0] || {};
+        return {
+          subject_code: r.subject_code || "-",
+          subject_type: r.subject_type === "internal" ? "ภายใน" : r.subject_type === "external" ? "ภายนอก" : "-",
+          name: `${r.first_name || ""} ${r.last_name || ""}`.trim(),
+          gender: r.gender === "male" ? "ชาย" : r.gender === "female" ? "หญิง" : "-",
+          age: r.age || "-",
+          bmi: r.bmi ? Number(r.bmi).toFixed(1) : "-",
+          bmi_category: getBmiCategory(r.bmi).label || "-",
+          body_age: latestVital.body_age || "-",
+          body_fat_pct: latestVital.body_fat_pct || "-",
+          body_fat_kg: latestVital.body_fat_kg || "-",
+          muscle_pct: latestVital.muscle_pct || "-",
+          muscle_kg: latestVital.muscle_kg || "-",
+          fat_free_mass_kg: latestVital.fat_free_mass_kg || "-",
+          bone_mass_kg: latestVital.bone_mass_kg || "-",
+          bmr: latestVital.bmr || "-",
+          body_water_pct: latestVital.body_water_pct || "-",
+          protein: latestVital.protein || "-",
+          skeletal_muscle_kg: latestVital.skeletal_muscle_kg || "-",
+          visceral_fat_index: latestVital.visceral_fat_index || "-",
+          body_comp_notes: latestVital.body_comp_notes || "-",
+        };
+      });
+
+      const postTrialPayload = approvedRows.map((subject: any) => {
+        const labs = subject.lab_sessions || [];
+        const sortedLabs = [...labs].sort(
+          (a: any, b: any) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+        );
+        const ls = sortedLabs[0] || {};
+        let trialDateStr = "-";
+        if (ls.scheduled_at) {
+          trialDateStr = new Date(ls.scheduled_at).toLocaleDateString("th-TH", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          });
+        }
+        const pe = (() => {
+          if (!ls.post_eval) return {};
+          try {
+            return typeof ls.post_eval === "string" ? JSON.parse(ls.post_eval) : ls.post_eval;
+          } catch (e) {
+            return {};
+          }
+        })();
+        return {
+          subject_code: subject.subject_code || "-",
+          name: `${subject.first_name || ""} ${subject.last_name || ""}`.trim(),
+          subject_type: subject.subject_type === "internal" ? "ภายใน" : subject.subject_type === "external" ? "ภายนอก" : "-",
+          trial_date: trialDateStr,
+          convenience: pe.convenience !== undefined ? pe.convenience : "-",
+          understanding: pe.understanding !== undefined ? pe.understanding : "-",
+          duration_appropriateness: pe.duration_appropriateness !== undefined ? pe.duration_appropriateness : "-",
+          safety_feeling: pe.safety_feeling !== undefined ? pe.safety_feeling : "-",
+          overall_satisfaction: pe.overall_satisfaction !== undefined ? pe.overall_satisfaction : "-",
+          suggestions: pe.suggestions || "-",
+          notes: ls.notes || "-",
+        };
+      });
+
       await fetch(targetUrl, {
         method: "POST",
         mode: "no-cors",
@@ -1240,6 +1308,8 @@ function SubjectsPage() {
           subjects: subjectsPayload,
           sessions: sessionsPayload,
           appointments: appointmentsPayload,
+          body_composition: bodyCompositionPayload,
+          post_trial: postTrialPayload,
         }),
       });
 
