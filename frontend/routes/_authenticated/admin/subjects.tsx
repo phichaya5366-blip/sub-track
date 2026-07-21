@@ -365,7 +365,7 @@ function SubjectsPage() {
       const latestVital = sortedVitals[0] || {};
 
       const sortedSessions = [...(r.lab_sessions || [])].sort(
-        (a: any, b: any) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+        (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
       );
       const latestSession = sortedSessions[0] || {};
 
@@ -581,7 +581,7 @@ function SubjectsPage() {
     const dataRows = approvedRows.map((subject: any) => {
       const labs = subject.lab_sessions || [];
       const sortedLabs = [...labs].sort(
-        (a: any, b: any) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+        (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
       );
       const ls = sortedLabs[0] || {};
 
@@ -802,7 +802,7 @@ function SubjectsPage() {
     const dataRows = approvedRows.map((subject: any) => {
       const labs = subject.lab_sessions || [];
       const sortedLabs = [...labs].sort(
-        (a: any, b: any) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+        (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
       );
       const ls = sortedLabs[0] || {};
 
@@ -890,7 +890,7 @@ function SubjectsPage() {
 
         const sortedSessions = [...(r.lab_sessions || [])].sort(
           (a: any, b: any) =>
-            new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
         );
         const latestSession = sortedSessions[0] || {};
         let sessionDate = "-";
@@ -1055,7 +1055,7 @@ function SubjectsPage() {
         const labs = subject.lab_sessions || [];
         const sortedLabs = [...labs].sort(
           (a: any, b: any) =>
-            new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
         );
         const ls = sortedLabs[0] || {};
 
@@ -1264,7 +1264,7 @@ function SubjectsPage() {
       const postTrialPayload = approvedRows.map((subject: any) => {
         const labs = subject.lab_sessions || [];
         const sortedLabs = [...labs].sort(
-          (a: any, b: any) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime(),
+          (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
         );
         const ls = sortedLabs[0] || {};
         let trialDateStr = "-";
@@ -2502,7 +2502,7 @@ function SubjectsPage() {
                             });
                           }}
                         >
-                          + เพิ่มสัญญาณชีพ
+                          จัดการสัญญาณชีพ / องค์ประกอบร่างกาย
                         </Button>
                       </div>
                       {!selectedFolderSubject.vitals ||
@@ -2515,13 +2515,11 @@ function SubjectsPage() {
                           <table className="w-full text-left">
                             <thead className="bg-muted text-[10px] uppercase text-muted-foreground">
                               <tr>
-                                <th className="px-4 py-2">ครั้งที่</th>
                                 <th className="px-4 py-2">วันที่ตรวจ</th>
                                 <th className="px-4 py-2">น้ำหนัก (kg)</th>
                                 <th className="px-4 py-2">ส่วนสูง (cm)</th>
                                 <th className="px-4 py-2">ความดัน (bp)</th>
                                 <th className="px-4 py-2">ชีพจร (hr)</th>
-                                <th className="px-4 py-2 text-right">การจัดการ</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -2531,20 +2529,20 @@ function SubjectsPage() {
                                     new Date(a.recorded_at).getTime() -
                                     new Date(b.recorded_at).getTime(),
                                 );
-                                const vitalsWithIndex = selectedFolderSubject.vitals.map(
-                                  (v: any) => {
-                                    const idx =
-                                      sortedVitalsAsc.findIndex((sv) => sv.id === v.id) + 1;
-                                    return { ...v, visitIndex: idx };
-                                  },
-                                );
+                                const v = sortedVitalsAsc.reduce((acc: any, curr: any) => {
+                                  const merged = { ...acc };
+                                  for (const key in curr) {
+                                    if (curr[key] !== null && curr[key] !== undefined && curr[key] !== "") {
+                                      merged[key] = curr[key];
+                                    }
+                                  }
+                                  return merged;
+                                }, {});
+                                if (!v || !v.id) return null;
 
-                                return vitalsWithIndex.map((v: any) => (
+                                return (
                                   <Fragment key={v.id}>
                                     <tr className="hover:bg-muted/30 border-b-0">
-                                      <td className="px-4 py-2 font-bold text-primary">
-                                        ครั้งที่ {v.visit_number ?? v.visitIndex}
-                                      </td>
                                       <td className="px-4 py-2 font-medium">
                                         {new Date(v.recorded_at).toLocaleDateString("th-TH", {
                                           dateStyle: "short",
@@ -2567,46 +2565,6 @@ function SubjectsPage() {
                                       <td className="px-4 py-2 tabular-nums">
                                         {v.heart_rate ?? "-"} bpm
                                       </td>
-                                      <td className="px-4 py-2 text-right">
-                                        <DropdownMenu>
-                                          <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="icon" className="h-6 w-6">
-                                              <MoreVertical className="h-3 w-3" />
-                                            </Button>
-                                          </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end">
-                                            <DropdownMenuItem
-                                              onClick={() => {
-                                                setEditingVital(v);
-                                                setVW(String(v.weight_kg ?? ""));
-                                                setVH(String(v.height_cm ?? ""));
-                                                setVSys(String(v.bp_systolic ?? ""));
-                                                setVDia(String(v.bp_diastolic ?? ""));
-                                                setVHr(String(v.heart_rate ?? ""));
-                                                setVVisitNum(String(v.visit_number ?? ""));
-                                              }}
-                                            >
-                                              <Edit className="mr-2 h-3.5 w-3.5" />
-                                              แก้ไขข้อมูล
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                              className="text-destructive focus:text-destructive"
-                                              onClick={() => {
-                                                if (
-                                                  confirm(
-                                                    "คุณแน่ใจว่าต้องการลบข้อมูลสัญญาณชีพรอบนี้ใช่หรือไม่?",
-                                                  )
-                                                ) {
-                                                  deleteVitalMutation.mutate(v.id);
-                                                }
-                                              }}
-                                            >
-                                              <Trash2 className="mr-2 h-3.5 w-3.5" />
-                                              ลบข้อมูล
-                                            </DropdownMenuItem>
-                                          </DropdownMenuContent>
-                                        </DropdownMenu>
-                                      </td>
                                     </tr>
                                     {(v.body_age ||
                                       v.body_fat_pct ||
@@ -2622,7 +2580,7 @@ function SubjectsPage() {
                                       v.visceral_fat_index ||
                                       v.body_comp_notes) && (
                                         <tr className="bg-muted/5">
-                                          <td colSpan={7} className="px-4 pb-3 pt-0">
+                                          <td colSpan={6} className="px-4 pb-3 pt-0">
                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-purple-500/5 dark:bg-purple-950/10 p-3 rounded-lg border border-purple-500/10 dark:border-purple-900/30">
                                               <div>
                                                 <span className="text-muted-foreground">
@@ -2727,7 +2685,7 @@ function SubjectsPage() {
                                         </tr>
                                       )}
                                   </Fragment>
-                                ));
+                                );
                               })()}
                             </tbody>
                           </table>
@@ -4518,12 +4476,44 @@ function VitalsDialog({
     },
   });
 
+  useEffect(() => {
+    if (existing.length > 0) {
+      const v = [...existing].reverse().reduce((acc: any, curr: any) => {
+        const merged = { ...acc };
+        for (const key in curr) {
+          if (curr[key] !== null && curr[key] !== undefined && curr[key] !== "") {
+            merged[key] = curr[key];
+          }
+        }
+        return merged;
+      }, {});
+      setW(v.weight_kg ? String(v.weight_kg) : "");
+      setH(v.height_cm ? String(v.height_cm) : "");
+      setSys(v.bp_systolic ? String(v.bp_systolic) : "");
+      setDia(v.bp_diastolic ? String(v.bp_diastolic) : "");
+      setHr(v.heart_rate ? String(v.heart_rate) : "");
+      setBodyAge(v.body_age ? String(v.body_age) : "");
+      setBodyFatPct(v.body_fat_pct ? String(v.body_fat_pct) : "");
+      setBodyFatKg(v.body_fat_kg ? String(v.body_fat_kg) : "");
+      setMusclePct(v.muscle_pct ? String(v.muscle_pct) : "");
+      setMuscleKg(v.muscle_kg ? String(v.muscle_kg) : "");
+      setFatFreeMassKg(v.fat_free_mass_kg ? String(v.fat_free_mass_kg) : "");
+      setBoneMassKg(v.bone_mass_kg ? String(v.bone_mass_kg) : "");
+      setBmr(v.bmr ? String(v.bmr) : "");
+      setBodyWaterPct(v.body_water_pct ? String(v.body_water_pct) : "");
+      setProtein(v.protein ? String(v.protein) : "");
+      setSkeletalMuscleKg(v.skeletal_muscle_kg ? String(v.skeletal_muscle_kg) : "");
+      setVisceralFatIndex(v.visceral_fat_index ? String(v.visceral_fat_index) : "");
+      setBodyCompNotes(v.body_comp_notes || "");
+    }
+  }, [existing]);
+
   const add = useMutation({
     mutationFn: async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const { error } = await supabase.from("vitals").insert({
+      const payload = {
         subject_id: subject.id,
         weight_kg: w ? Number(w) : null,
         height_cm: h ? Number(h) : null,
@@ -4544,8 +4534,15 @@ function VitalsDialog({
         visceral_fat_index: visceralFatIndex ? Number(visceralFatIndex) : null,
         body_comp_notes: bodyCompNotes || null,
         recorded_by: user?.id,
-      } as never);
-      if (error) throw error;
+      };
+
+      if (existing.length > 0) {
+        const { error } = await supabase.from("vitals").update(payload as any).eq("id", existing[0].id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("vitals").insert(payload as never);
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
       toast.success("บันทึกสัญญาณชีพแล้ว");

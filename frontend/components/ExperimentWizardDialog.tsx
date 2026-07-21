@@ -594,13 +594,8 @@ export function ExperimentWizardDialog({ sessionId, onClose }: WizardProps) {
         .eq("id", session.subject_id)
         .single();
 
-      if (currentSubject && currentSubject.current_address) {
-        setHasSkippedSurvey(true);
-        setStep(3); // Go to pre-check step directly
-      } else {
-        setHasSkippedSurvey(false);
-        setStep(2);
-      }
+      setHasSkippedSurvey(false);
+      setStep(2);
     } catch (e: any) {
       toast.error("เกิดข้อผิดพลาด: " + e.message);
     }
@@ -2004,7 +1999,7 @@ export function ExperimentWizardDialog({ sessionId, onClose }: WizardProps) {
               </div>
 
               <div className="flex justify-between pt-4 border-t">
-                <Button variant="ghost" onClick={() => setStep(hasSkippedSurvey ? 1 : 2)}>
+                <Button variant="ghost" onClick={() => setStep(2)}>
                   <ArrowLeft className="size-4 mr-1" /> ย้อนกลับ
                 </Button>
                 <Button

@@ -91,7 +91,9 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
         var latestVital = sortedVitals[0] || {};
 
         var sortedSessions = (r.lab_sessions || []).sort(function(a, b) {
-          return new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime();
+          var timeB = new Date(b.scheduled_at || b.created_at || 0).getTime();
+          var timeA = new Date(a.scheduled_at || a.created_at || 0).getTime();
+          return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
         });
         var latestSession = sortedSessions[0] || {};
 
@@ -350,6 +352,10 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
     // --- Helper to write sheet and preserve formatting ---
     function writeSheetSafe(sheetName, headers, dataRows) {
       var sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
+      
+      if (sheet.getMaxColumns() < headers.length) {
+        sheet.insertColumnsAfter(sheet.getMaxColumns(), headers.length - sheet.getMaxColumns());
+      }
       
       // Update headers
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
