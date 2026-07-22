@@ -453,7 +453,8 @@ class MockChainBuilder {
               s.gender === q.gender &&
               s.bmi_category === q.bmi_category &&
               s.allergy_group === q.allergy_group &&
-              (s.status === "approved" || s.status === "completed"),
+              (s.status === "approved" || s.status === "completed") &&
+              s.subject_type !== "reserve",
           ).length;
           return {
             ...q,

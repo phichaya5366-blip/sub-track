@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from "react";
+import { useState, useEffect, Fragment, Component, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -131,28 +131,109 @@ function parseAllergySymptoms(arr: any) {
 
 function parseAsthmaSymptoms(arr: any) {
   if (!Array.isArray(arr) || arr.length === 0) return "-";
-  return arr
-    .map((s: string) => {
-      if (s === "wheezing") return "หายใจมีเสียงหวีด";
-      if (s === "breath_difficulty") return "หายใจลำบาก/แน่นหน้าอก";
-      if (s === "night_cough") return "ไอแห้งกลางคืน";
-      if (s === "none") return "ไม่มีอาการ";
-      return s;
-    })
-    .join(", ");
+  return arr.map((s: string) => {
+    if (s === "wheezing") return "หายใจมีเสียงหวีด";
+    if (s === "breath_difficulty") return "หายใจลำบาก/แน่นหน้าอก";
+    if (s === "night_cough") return "ไอแห้งกลางคืน";
+    if (s === "none") return "ไม่มีอาการ";
+    return s;
+  });
+}
+
+function formatDateSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defaultStr = "-") {
+  if (!dateVal) return defaultStr;
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return defaultStr;
+    return d.toLocaleDateString("th-TH", options);
+  } catch (e) {
+    return defaultStr;
+  }
+}
+
+function formatTimeSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defaultStr = "-") {
+  if (!dateVal) return defaultStr;
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return defaultStr;
+    return d.toLocaleTimeString("th-TH", options);
+  } catch (e) {
+    return defaultStr;
+  }
+}
+
+class SafeDialogContent extends Component<
+  { children: ReactNode; onClose?: () => void },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: any) {
+    console.error("Subject Folder Render Error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-8 text-center space-y-4">
+          <h3 className="text-base font-bold text-destructive">
+            เกิดข้อผิดพลาดในการโหลดรายละเอียดของแฟ้มนี้
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {this.state.error?.message || "ไม่สามารถแสดงผลข้อมูลในแฟ้มประวัตินี้ได้"}
+          </p>
+          {this.state.error?.stack && (
+            <pre className="p-3 bg-destructive/10 text-destructive text-[10px] rounded-lg text-left overflow-x-auto max-h-40 whitespace-pre-wrap font-mono">
+              {this.state.error.stack}
+            </pre>
+          )}
+          <div className="flex justify-center gap-2 pt-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => this.setState({ hasError: false, error: null })}
+            >
+              ลองใหม่อีกครั้ง
+            </Button>
+            {this.props.onClose && (
+              <Button size="sm" variant="secondary" onClick={this.props.onClose}>
+                ปิดแฟ้ม
+              </Button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export const Route = createFileRoute("/_authenticated/admin/subjects")({
+  validateSearch: (search: Record<string, unknown>): { subjectId?: string } => {
+    return {
+      subjectId: typeof search?.subjectId === "string" ? search.subjectId : undefined,
+    };
+  },
   component: SubjectsPage,
 });
 
 function SubjectsPage() {
+  const searchParams = Route.useSearch();
+  const subjectIdFromSearch = searchParams?.subjectId;
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("approved");
   const [genderFilter, setGenderFilter] = useState<string>("all");
   const [bmiFilter, setBmiFilter] = useState<string>("all");
   const [allergyFilter, setAllergyFilter] = useState<string>("all");
+  const [subjectTypeFilter, setSubjectTypeFilter] = useState<string>("all");
   const [selectedFolderSubject, setSelectedFolderSubject] = useState<any | null>(null);
   const [detailTab, setDetailTab] = useState<"personal" | "before" | "during">("personal");
   const [vitalsFor, setVitalsFor] = useState<{ id: string; name: string } | null>(null);
@@ -241,6 +322,28 @@ function SubjectsPage() {
   const [birthDate, setBirthDate] = useState("");
   const [bmiNotes, setBmiNotes] = useState("");
 
+  // Environmental Survey
+  const [currentAddress, setCurrentAddress] = useState("");
+  const [hometownAddress, setHometownAddress] = useState("");
+  const [residenceDuration, setResidenceDuration] = useState("");
+  const [windowFrequency, setWindowFrequency] = useState("");
+  const [hometownMatch, setHometownMatch] = useState("");
+  const [acFrequency, setAcFrequency] = useState("");
+  const [airPurifierUse, setAirPurifierUse] = useState("");
+  const [airPurifierHours, setAirPurifierHours] = useState("");
+  const [filterChangeFrequency, setFilterChangeFrequency] = useState("");
+  const [filterChangeOther, setFilterChangeOther] = useState("");
+  const [smokingStatus, setSmokingStatus] = useState("");
+  const [smokingDuration, setSmokingDuration] = useState("");
+  const [familySmoking, setFamilySmoking] = useState("");
+  const [medicalDiagnosisRespiratory, setMedicalDiagnosisRespiratory] = useState("");
+  const [medicalDiagnosisDetails, setMedicalDiagnosisDetails] = useState("");
+
+  const [folderSurveyDialogOpen, setFolderSurveyDialogOpen] = useState(false);
+  const [folderPersonalDialogOpen, setFolderPersonalDialogOpen] = useState(false);
+  const [folderBankDialogOpen, setFolderBankDialogOpen] = useState(false);
+  const [folderHealthDialogOpen, setFolderHealthDialogOpen] = useState(false);
+
   // Bank Account Details for External Subjects
   const [bankName, setBankName] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
@@ -283,6 +386,92 @@ function SubjectsPage() {
     setPromptpayNumber("");
     setBirthDate("");
     setBmiNotes("");
+    setCurrentAddress("");
+    setHometownAddress("");
+    setResidenceDuration("");
+    setWindowFrequency("");
+    setHometownMatch("");
+    setAcFrequency("");
+    setAirPurifierUse("");
+    setAirPurifierHours("");
+    setFilterChangeFrequency("");
+    setFilterChangeOther("");
+    setSmokingStatus("");
+    setSmokingDuration("");
+    setFamilySmoking("");
+    setMedicalDiagnosisRespiratory("");
+    setMedicalDiagnosisDetails("");
+  };
+
+  const openFolderSurveyEdit = (subject: any) => {
+    if (!subject) return;
+    setCurrentAddress(subject.current_address || "");
+    setHometownAddress(subject.hometown_address || "");
+    setResidenceDuration(subject.residence_duration || "");
+    setWindowFrequency(subject.window_frequency || "");
+
+    let sn: any = {};
+    if (subject.notes) {
+      try {
+        sn = typeof subject.notes === "string" ? JSON.parse(subject.notes) : subject.notes;
+      } catch (e) {}
+    }
+    setHometownMatch(sn.hometown_match || "");
+    setAcFrequency(sn.ac_frequency || "");
+    setAirPurifierUse(sn.air_purifier_use || "");
+    setAirPurifierHours(sn.air_purifier_hours || "");
+    setFilterChangeFrequency(sn.filter_change_frequency || "");
+    setFilterChangeOther(sn.filter_change_other || "");
+    setSmokingStatus(sn.smoking_status || subject.smoking || "");
+    setSmokingDuration(sn.smoking_duration || "");
+    setFamilySmoking(sn.family_smoking || "");
+    setMedicalDiagnosisRespiratory(sn.medical_diagnosis_respiratory || "");
+    setMedicalDiagnosisDetails(sn.medical_diagnosis_details || "");
+
+    setFolderSurveyDialogOpen(true);
+  };
+
+  const openFolderPersonalEdit = (subject: any) => {
+    if (!subject) return;
+    setTitle(subject.title || "");
+    setFirstName(subject.first_name || "");
+    setLastName(subject.last_name || "");
+    setNickname(subject.nickname || "");
+    setGender(subject.gender || "male");
+    setAge(String(subject.age || ""));
+    setWeightKg(String(subject.weight_kg || ""));
+    setHeightCm(String(subject.height_cm || ""));
+    setPhone(subject.phone || "");
+    setContactChannel(subject.contact_channel || "");
+    setAvailableTimes(Array.isArray(subject.available_times) ? subject.available_times : []);
+    setSubjectCode(subject.subject_code || "");
+    setSubjectType(subject.subject_type || "external");
+    setBirthDate(subject.birth_date || "");
+    setBmiNotes(subject.bmi_notes || "");
+    setCurrentAddress(subject.current_address || "");
+    setFolderPersonalDialogOpen(true);
+  };
+
+  const openFolderBankEdit = (subject: any) => {
+    if (!subject) return;
+    setBankName(subject.bank_name || "");
+    setBankAccountNumber(subject.bank_account_number || "");
+    setBankAccountName(subject.bank_account_name || "");
+    setPromptpayNumber(subject.promptpay_number || "");
+    setFolderBankDialogOpen(true);
+  };
+
+  const openFolderHealthEdit = (subject: any) => {
+    if (!subject) return;
+    setAllergyGroup(subject.allergy_group || "non_allergic");
+    setAllergyDiagnosed(subject.allergy_diagnosed || "");
+    setAllergySymptoms(Array.isArray(subject.allergy_symptoms) ? subject.allergy_symptoms : []);
+    setSymptomFrequency(subject.symptom_frequency || "");
+    setLifeImpact(subject.life_impact || "");
+    setAntihistamineUse(subject.antihistamine_use || "");
+    setRespiratoryDisease(subject.respiratory_disease || "");
+    setSmoking(subject.smoking || "never");
+    setFolderHealthDialogOpen(true);
   };
 
   const escapeCSV = (val: any) => {
@@ -365,7 +554,13 @@ function SubjectsPage() {
       const latestVital = sortedVitals[0] || {};
 
       const sortedSessions = [...(r.lab_sessions || [])].sort(
-        (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
+        (a: any, b: any) =>
+          (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime())
+            ? 0
+            : new Date(b.scheduled_at || b.created_at || 0).getTime()) -
+          (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime())
+            ? 0
+            : new Date(a.scheduled_at || a.created_at || 0).getTime()),
       );
       const latestSession = sortedSessions[0] || {};
 
@@ -387,7 +582,7 @@ function SubjectsPage() {
       if (r.notes) {
         try {
           surveyNotes = typeof r.notes === "string" ? JSON.parse(r.notes) : r.notes;
-        } catch (e) { }
+        } catch (e) {}
       }
 
       let pollutionSymptomsStr = "-";
@@ -400,7 +595,7 @@ function SubjectsPage() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             pollutionSymptomsStr = parsed.join(", ");
           }
-        } catch (e) { }
+        } catch (e) {}
       }
 
       const hasCardioVal =
@@ -434,16 +629,16 @@ function SubjectsPage() {
 
       const smokingText =
         r.smoking === "never" ||
-          surveyNotes.smoking_status === "never" ||
-          surveyNotes.smoking_status === "never_smoked"
+        surveyNotes.smoking_status === "never" ||
+        surveyNotes.smoking_status === "never_smoked"
           ? "ไม่สูบ"
           : r.smoking === "former" ||
-            surveyNotes.smoking_status === "former" ||
-            surveyNotes.smoking_status === "former_smoked"
+              surveyNotes.smoking_status === "former" ||
+              surveyNotes.smoking_status === "former_smoked"
             ? "เคยสูบ"
             : r.smoking === "current" ||
-              surveyNotes.smoking_status === "current" ||
-              surveyNotes.smoking_status === "current_smoked"
+                surveyNotes.smoking_status === "current" ||
+                surveyNotes.smoking_status === "current_smoked"
               ? "สูบประจำ"
               : r.smoking || surveyNotes.smoking_status || "-";
 
@@ -462,7 +657,13 @@ function SubjectsPage() {
 
       return [
         r.subject_code || "-",
-        r.subject_type === "internal" ? "ภายใน" : r.subject_type === "external" ? "ภายนอก" : "-",
+        r.subject_type === "internal"
+          ? "ภายใน"
+          : r.subject_type === "external"
+            ? "ภายนอก"
+            : r.subject_type === "reserve"
+              ? "สำรอง"
+              : "-",
         fullName,
         statusText,
         sessionStatusText,
@@ -581,7 +782,13 @@ function SubjectsPage() {
     const dataRows = approvedRows.map((subject: any) => {
       const labs = subject.lab_sessions || [];
       const sortedLabs = [...labs].sort(
-        (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
+        (a: any, b: any) =>
+          (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime())
+            ? 0
+            : new Date(b.scheduled_at || b.created_at || 0).getTime()) -
+          (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime())
+            ? 0
+            : new Date(a.scheduled_at || a.created_at || 0).getTime()),
       );
       const ls = sortedLabs[0] || {};
 
@@ -755,7 +962,13 @@ function SubjectsPage() {
 
       return [
         r.subject_code || "-",
-        r.subject_type === "internal" ? "ภายใน" : r.subject_type === "external" ? "ภายนอก" : "-",
+        r.subject_type === "internal"
+          ? "ภายใน"
+          : r.subject_type === "external"
+            ? "ภายนอก"
+            : r.subject_type === "reserve"
+              ? "สำรอง"
+              : "-",
         fullName,
         r.gender === "male" ? "ชาย" : r.gender === "female" ? "หญิง" : "-",
         r.age || "-",
@@ -802,7 +1015,13 @@ function SubjectsPage() {
     const dataRows = approvedRows.map((subject: any) => {
       const labs = subject.lab_sessions || [];
       const sortedLabs = [...labs].sort(
-        (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
+        (a: any, b: any) =>
+          (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime())
+            ? 0
+            : new Date(b.scheduled_at || b.created_at || 0).getTime()) -
+          (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime())
+            ? 0
+            : new Date(a.scheduled_at || a.created_at || 0).getTime()),
       );
       const ls = sortedLabs[0] || {};
 
@@ -890,7 +1109,12 @@ function SubjectsPage() {
 
         const sortedSessions = [...(r.lab_sessions || [])].sort(
           (a: any, b: any) =>
-            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
+            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime())
+              ? 0
+              : new Date(b.scheduled_at || b.created_at || 0).getTime()) -
+            (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime())
+              ? 0
+              : new Date(a.scheduled_at || a.created_at || 0).getTime()),
         );
         const latestSession = sortedSessions[0] || {};
         let sessionDate = "-";
@@ -972,7 +1196,9 @@ function SubjectsPage() {
               ? "ภายใน"
               : r.subject_type === "external"
                 ? "ภายนอก"
-                : "-",
+                : r.subject_type === "reserve"
+                  ? "สำรอง"
+                  : "-",
           has_cardio_disease: hasCardioVal,
           cardio_disease_name: cardioDetailsVal,
           // Environmental survey fields
@@ -994,16 +1220,16 @@ function SubjectsPage() {
           filter_change_frequency: surveyNotes.filter_change_frequency || "-",
           smoking_status:
             r.smoking === "never" ||
-              surveyNotes.smoking_status === "never" ||
-              surveyNotes.smoking_status === "never_smoked"
+            surveyNotes.smoking_status === "never" ||
+            surveyNotes.smoking_status === "never_smoked"
               ? "ไม่สูบ"
               : r.smoking === "former" ||
-                surveyNotes.smoking_status === "former" ||
-                surveyNotes.smoking_status === "former_smoked"
+                  surveyNotes.smoking_status === "former" ||
+                  surveyNotes.smoking_status === "former_smoked"
                 ? "เคยสูบ"
                 : r.smoking === "current" ||
-                  surveyNotes.smoking_status === "current" ||
-                  surveyNotes.smoking_status === "current_smoked"
+                    surveyNotes.smoking_status === "current" ||
+                    surveyNotes.smoking_status === "current_smoked"
                   ? "สูบประจำ"
                   : r.smoking || surveyNotes.smoking_status || "-",
           smoking_duration: surveyNotes.smoking_duration || "-",
@@ -1044,9 +1270,14 @@ function SubjectsPage() {
           body_comp_notes: latestVital.body_comp_notes || "-",
           phone: r.phone || "-",
           contact_channel: r.contact_channel || "-",
-          bank_info: r.bank_name
-            ? `${r.bank_name} ${r.bank_account_number || ""} (${r.bank_account_name || ""})`
-            : "-",
+          bank_info: (() => {
+            const parts = [];
+            if (r.bank_name) parts.push(r.bank_name);
+            if (r.bank_account_number) parts.push(`เลขบัญชี: ${r.bank_account_number}`);
+            if (r.bank_account_name) parts.push(`ชื่อบัญชี: ${r.bank_account_name}`);
+            if (r.promptpay_number) parts.push(`พร้อมเพย์: ${r.promptpay_number}`);
+            return parts.length > 0 ? parts.join(" | ") : "-";
+          })(),
         };
       });
 
@@ -1055,7 +1286,12 @@ function SubjectsPage() {
         const labs = subject.lab_sessions || [];
         const sortedLabs = [...labs].sort(
           (a: any, b: any) =>
-            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
+            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime())
+              ? 0
+              : new Date(b.scheduled_at || b.created_at || 0).getTime()) -
+            (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime())
+              ? 0
+              : new Date(a.scheduled_at || a.created_at || 0).getTime()),
         );
         const ls = sortedLabs[0] || {};
 
@@ -1133,7 +1369,9 @@ function SubjectsPage() {
             schedDate.toLocaleTimeString("th-TH", {
               hour: "2-digit",
               minute: "2-digit",
-            }) + " น." + periodStr;
+            }) +
+            " น." +
+            periodStr;
         }
 
         return {
@@ -1216,11 +1454,14 @@ function SubjectsPage() {
         };
       });
 
-      // Gather appointments (scheduled lab sessions)
+      // Gather appointments (scheduled, in_progress, and completed lab sessions)
       const appointmentsPayload = (dbRows ?? []).flatMap((subj: any) => {
         const labs = subj.lab_sessions || [];
         return labs
-          .filter((ls: any) => ls.status === "scheduled")
+          .filter(
+            (ls: any) =>
+              ls.status === "scheduled" || ls.status === "in_progress" || ls.status === "completed",
+          )
           .map((ls: any) => ({
             id: ls.id,
             subject_id: subj.id,
@@ -1239,7 +1480,14 @@ function SubjectsPage() {
         const latestVital = sortedVitals[0] || {};
         return {
           subject_code: r.subject_code || "-",
-          subject_type: r.subject_type === "internal" ? "ภายใน" : r.subject_type === "external" ? "ภายนอก" : "-",
+          subject_type:
+            r.subject_type === "internal"
+              ? "ภายใน"
+              : r.subject_type === "external"
+                ? "ภายนอก"
+                : r.subject_type === "reserve"
+                  ? "สำรอง"
+                  : "-",
           name: `${r.first_name || ""} ${r.last_name || ""}`.trim(),
           gender: r.gender === "male" ? "ชาย" : r.gender === "female" ? "หญิง" : "-",
           age: r.age || "-",
@@ -1264,7 +1512,13 @@ function SubjectsPage() {
       const postTrialPayload = approvedRows.map((subject: any) => {
         const labs = subject.lab_sessions || [];
         const sortedLabs = [...labs].sort(
-          (a: any, b: any) => (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime()) ? 0 : new Date(b.scheduled_at || b.created_at || 0).getTime()) - (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime()) ? 0 : new Date(a.scheduled_at || a.created_at || 0).getTime()),
+          (a: any, b: any) =>
+            (isNaN(new Date(b.scheduled_at || b.created_at || 0).getTime())
+              ? 0
+              : new Date(b.scheduled_at || b.created_at || 0).getTime()) -
+            (isNaN(new Date(a.scheduled_at || a.created_at || 0).getTime())
+              ? 0
+              : new Date(a.scheduled_at || a.created_at || 0).getTime()),
         );
         const ls = sortedLabs[0] || {};
         let trialDateStr = "-";
@@ -1286,13 +1540,22 @@ function SubjectsPage() {
         return {
           subject_code: subject.subject_code || "-",
           name: `${subject.first_name || ""} ${subject.last_name || ""}`.trim(),
-          subject_type: subject.subject_type === "internal" ? "ภายใน" : subject.subject_type === "external" ? "ภายนอก" : "-",
+          subject_type:
+            subject.subject_type === "internal"
+              ? "ภายใน"
+              : subject.subject_type === "external"
+                ? "ภายนอก"
+                : subject.subject_type === "reserve"
+                  ? "สำรอง"
+                  : "-",
           trial_date: trialDateStr,
           convenience: pe.convenience !== undefined ? pe.convenience : "-",
           understanding: pe.understanding !== undefined ? pe.understanding : "-",
-          duration_appropriateness: pe.duration_appropriateness !== undefined ? pe.duration_appropriateness : "-",
+          duration_appropriateness:
+            pe.duration_appropriateness !== undefined ? pe.duration_appropriateness : "-",
           safety_feeling: pe.safety_feeling !== undefined ? pe.safety_feeling : "-",
-          overall_satisfaction: pe.overall_satisfaction !== undefined ? pe.overall_satisfaction : "-",
+          overall_satisfaction:
+            pe.overall_satisfaction !== undefined ? pe.overall_satisfaction : "-",
           suggestions: pe.suggestions || "-",
           notes: ls.notes || "-",
         };
@@ -1363,6 +1626,18 @@ function SubjectsPage() {
         promptpay_number: subjectType === "external" ? promptpayNumber || null : null,
         birth_date: birthDate || null,
         bmi_notes: bmiNotes || null,
+        current_address: currentAddress || null,
+        hometown_address: hometownAddress || null,
+        residence_duration: residenceDuration || null,
+        window_frequency: windowFrequency || null,
+        notes: {
+          hometown_match: hometownMatch,
+          ac_frequency: acFrequency,
+          air_purifier_use: airPurifierUse,
+          air_purifier_hours: airPurifierHours,
+          medical_diagnosis_respiratory: medicalDiagnosisRespiratory,
+          medical_diagnosis_details: medicalDiagnosisDetails,
+        },
       } as never);
       if (error) throw error;
     },
@@ -1418,6 +1693,18 @@ function SubjectsPage() {
           promptpay_number: subjectType === "external" ? promptpayNumber || null : null,
           birth_date: birthDate || null,
           bmi_notes: bmiNotes || null,
+          current_address: currentAddress || null,
+          hometown_address: hometownAddress || null,
+          residence_duration: residenceDuration || null,
+          window_frequency: windowFrequency || null,
+          notes: {
+            hometown_match: hometownMatch,
+            ac_frequency: acFrequency,
+            air_purifier_use: airPurifierUse,
+            air_purifier_hours: airPurifierHours,
+            medical_diagnosis_respiratory: medicalDiagnosisRespiratory,
+            medical_diagnosis_details: medicalDiagnosisDetails,
+          },
         } as never)
         .eq("id", id);
       if (error) throw error;
@@ -1429,6 +1716,237 @@ function SubjectsPage() {
       qc.invalidateQueries({ queryKey: ["pending-subjects-count"] });
       setEditingSubject(null);
       resetForm();
+
+      const savedUrl = localStorage.getItem("srm_google_sheet_url");
+      if (savedUrl) {
+        handleSyncGoogleSheet(savedUrl, true);
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const saveFolderPersonal = useMutation({
+    mutationFn: async () => {
+      if (!selectedFolderSubject) return;
+      const w = Number(weightKg);
+      const h = Number(heightCm);
+      const { error } = await supabase
+        .from("subjects")
+        .update({
+          title: title || null,
+          first_name: firstName,
+          last_name: lastName,
+          nickname: nickname || null,
+          gender,
+          age: Number(age),
+          weight_kg: w,
+          height_cm: h,
+          phone: phone || null,
+          contact_channel: contactChannel || null,
+          available_times: availableTimes,
+          subject_code: subjectCode.trim() || null,
+          subject_type: subjectType,
+          birth_date: birthDate || null,
+          bmi_notes: bmiNotes || null,
+          current_address: currentAddress || null,
+        } as never)
+        .eq("id", selectedFolderSubject.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("อัปเดตข้อมูลส่วนตัวเรียบร้อยแล้ว");
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      qc.invalidateQueries({ queryKey: ["quota-summary"] });
+      if (selectedFolderSubject) {
+        setSelectedFolderSubject({
+          ...selectedFolderSubject,
+          title: title || null,
+          first_name: firstName,
+          last_name: lastName,
+          nickname: nickname || null,
+          gender,
+          age: Number(age),
+          weight_kg: Number(weightKg),
+          height_cm: Number(heightCm),
+          phone: phone || null,
+          contact_channel: contactChannel || null,
+          available_times: availableTimes,
+          subject_code: subjectCode.trim() || null,
+          subject_type: subjectType,
+          birth_date: birthDate || null,
+          bmi_notes: bmiNotes || null,
+          current_address: currentAddress || null,
+        });
+      }
+      setFolderPersonalDialogOpen(false);
+
+      const savedUrl = localStorage.getItem("srm_google_sheet_url");
+      if (savedUrl) {
+        handleSyncGoogleSheet(savedUrl, true);
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const saveFolderBank = useMutation({
+    mutationFn: async () => {
+      if (!selectedFolderSubject) return;
+      const { error } = await supabase
+        .from("subjects")
+        .update({
+          bank_name: bankName || null,
+          bank_account_number: bankAccountNumber || null,
+          bank_account_name: bankAccountName || null,
+          promptpay_number: promptpayNumber || null,
+        } as never)
+        .eq("id", selectedFolderSubject.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("อัปเดตข้อมูลการโอนเงินเรียบร้อยแล้ว");
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      if (selectedFolderSubject) {
+        setSelectedFolderSubject({
+          ...selectedFolderSubject,
+          bank_name: bankName || null,
+          bank_account_number: bankAccountNumber || null,
+          bank_account_name: bankAccountName || null,
+          promptpay_number: promptpayNumber || null,
+        });
+      }
+      setFolderBankDialogOpen(false);
+
+      const savedUrl = localStorage.getItem("srm_google_sheet_url");
+      if (savedUrl) {
+        handleSyncGoogleSheet(savedUrl, true);
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const saveFolderHealth = useMutation({
+    mutationFn: async () => {
+      if (!selectedFolderSubject) return;
+      const { error } = await supabase
+        .from("subjects")
+        .update({
+          has_allergy: allergyGroup === "allergic",
+          allergy_group: allergyGroup,
+          allergy_diagnosed: allergyGroup === "allergic" ? allergyDiagnosed || null : null,
+          allergy_symptoms: allergyGroup === "allergic" ? allergySymptoms : [],
+          symptom_frequency: allergyGroup === "allergic" ? symptomFrequency || null : null,
+          life_impact: allergyGroup === "allergic" ? lifeImpact || null : null,
+          antihistamine_use: allergyGroup === "allergic" ? antihistamineUse || null : null,
+          respiratory_disease: respiratoryDisease || null,
+          smoking: smoking || null,
+        } as never)
+        .eq("id", selectedFolderSubject.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("อัปเดตประวัติสุขภาพเรียบร้อยแล้ว");
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      qc.invalidateQueries({ queryKey: ["quota-summary"] });
+      if (selectedFolderSubject) {
+        setSelectedFolderSubject({
+          ...selectedFolderSubject,
+          has_allergy: allergyGroup === "allergic",
+          allergy_group: allergyGroup,
+          allergy_diagnosed: allergyGroup === "allergic" ? allergyDiagnosed || null : null,
+          allergy_symptoms: allergyGroup === "allergic" ? allergySymptoms : [],
+          symptom_frequency: allergyGroup === "allergic" ? symptomFrequency || null : null,
+          life_impact: allergyGroup === "allergic" ? lifeImpact || null : null,
+          antihistamine_use: allergyGroup === "allergic" ? antihistamineUse || null : null,
+          respiratory_disease: respiratoryDisease || null,
+          smoking: smoking || null,
+        });
+      }
+      setFolderHealthDialogOpen(false);
+
+      const savedUrl = localStorage.getItem("srm_google_sheet_url");
+      if (savedUrl) {
+        handleSyncGoogleSheet(savedUrl, true);
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const saveFolderSurvey = useMutation({
+    mutationFn: async () => {
+      if (!selectedFolderSubject) return;
+      let existingNotes: any = {};
+      if (selectedFolderSubject.notes) {
+        try {
+          existingNotes =
+            typeof selectedFolderSubject.notes === "string"
+              ? JSON.parse(selectedFolderSubject.notes)
+              : selectedFolderSubject.notes;
+        } catch (e) {}
+      }
+      const updatedNotes = {
+        ...existingNotes,
+        hometown_match: hometownMatch,
+        ac_frequency: acFrequency,
+        air_purifier_use: airPurifierUse,
+        air_purifier_hours: airPurifierHours,
+        filter_change_frequency: filterChangeFrequency,
+        filter_change_other: filterChangeOther,
+        smoking_status: smokingStatus,
+        smoking_duration: smokingDuration,
+        family_smoking: familySmoking,
+        medical_diagnosis_respiratory: medicalDiagnosisRespiratory,
+        medical_diagnosis_details: medicalDiagnosisDetails,
+      };
+
+      const { error } = await supabase
+        .from("subjects")
+        .update({
+          current_address: currentAddress || null,
+          hometown_address: hometownAddress || null,
+          residence_duration: residenceDuration || null,
+          window_frequency: windowFrequency || null,
+          notes: JSON.stringify(updatedNotes),
+        } as never)
+        .eq("id", selectedFolderSubject.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("อัปเดตแบบสำรวจสิ่งแวดล้อมเรียบร้อยแล้ว");
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      if (selectedFolderSubject) {
+        let existingNotes: any = {};
+        if (selectedFolderSubject.notes) {
+          try {
+            existingNotes =
+              typeof selectedFolderSubject.notes === "string"
+                ? JSON.parse(selectedFolderSubject.notes)
+                : selectedFolderSubject.notes;
+          } catch (e) {}
+        }
+        const updatedNotes = {
+          ...existingNotes,
+          hometown_match: hometownMatch,
+          ac_frequency: acFrequency,
+          air_purifier_use: airPurifierUse,
+          air_purifier_hours: airPurifierHours,
+          filter_change_frequency: filterChangeFrequency,
+          filter_change_other: filterChangeOther,
+          smoking_status: smokingStatus,
+          smoking_duration: smokingDuration,
+          family_smoking: familySmoking,
+          medical_diagnosis_respiratory: medicalDiagnosisRespiratory,
+          medical_diagnosis_details: medicalDiagnosisDetails,
+        };
+        setSelectedFolderSubject({
+          ...selectedFolderSubject,
+          current_address: currentAddress || null,
+          hometown_address: hometownAddress || null,
+          residence_duration: residenceDuration || null,
+          window_frequency: windowFrequency || null,
+          notes: updatedNotes,
+        });
+      }
+      setFolderSurveyDialogOpen(false);
 
       const savedUrl = localStorage.getItem("srm_google_sheet_url");
       if (savedUrl) {
@@ -1476,6 +1994,11 @@ function SubjectsPage() {
         setSelectedFolderSubject({ ...selectedFolderSubject, vitals: updatedVitals });
       }
       setEditingVital(null);
+
+      const savedUrl = localStorage.getItem("srm_google_sheet_url");
+      if (savedUrl) {
+        handleSyncGoogleSheet(savedUrl, true);
+      }
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1493,6 +2016,11 @@ function SubjectsPage() {
           (item: any) => item.id !== vitalId,
         );
         setSelectedFolderSubject({ ...selectedFolderSubject, vitals: updatedVitals });
+      }
+
+      const savedUrl = localStorage.getItem("srm_google_sheet_url");
+      if (savedUrl) {
+        handleSyncGoogleSheet(savedUrl, true);
       }
     },
     onError: (e: Error) => toast.error(e.message),
@@ -1581,15 +2109,13 @@ function SubjectsPage() {
 
   // Load query params to auto-open subject folder
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const subjectId = params.get("subjectId");
-    if (subjectId && rows.length > 0) {
-      const found = rows.find((sub: any) => sub.id === subjectId);
+    if (subjectIdFromSearch && rows.length > 0) {
+      const found = rows.find((sub: any) => sub.id === subjectIdFromSearch);
       if (found) {
         setSelectedFolderSubject(found);
       }
     }
-  }, [rows]);
+  }, [subjectIdFromSearch, rows]);
 
   const setStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
@@ -1633,6 +2159,7 @@ function SubjectsPage() {
     if (genderFilter !== "all" && r.gender !== genderFilter) return false;
     if (bmiFilter !== "all" && getBmiCategory(r.bmi).key !== bmiFilter) return false;
     if (allergyFilter !== "all" && r.allergy_group !== allergyFilter) return false;
+    if (subjectTypeFilter !== "all" && r.subject_type !== subjectTypeFilter) return false;
     if (!q) return true;
     const s = q.toLowerCase();
     return [r.first_name, r.last_name, r.nickname, r.phone].some((v) =>
@@ -1651,29 +2178,32 @@ function SubjectsPage() {
     return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
   });
 
-  const totalCount = rows.length;
-  const maleCount = rows.filter((r) => r.gender === "male").length;
-  const femaleCount = rows.filter((r) => r.gender === "female").length;
-  const otherCount = rows.filter((r) => r.gender === "other").length;
+  const primarySubjects = rows.filter((r) => r.subject_type !== "reserve");
+  const totalCount = primarySubjects.length;
+  const reserveCount = rows.filter((r) => r.subject_type === "reserve").length;
 
-  const allergyCount = rows.filter(
+  const maleCount = primarySubjects.filter((r) => r.gender === "male").length;
+  const femaleCount = primarySubjects.filter((r) => r.gender === "female").length;
+  const otherCount = primarySubjects.filter((r) => r.gender === "other").length;
+
+  const allergyCount = primarySubjects.filter(
     (r) => r.allergy_group === "allergic" || r.has_allergy === true,
   ).length;
   const nonAllergyCount = totalCount - allergyCount;
 
   // BMI Category calculations
   const bmiCounts = {
-    underweight: rows.filter((r) => getBmiCategory(r.bmi).key === "underweight").length,
-    normal: rows.filter((r) => getBmiCategory(r.bmi).key === "normal").length,
-    overweight: rows.filter((r) => getBmiCategory(r.bmi).key === "overweight").length,
+    underweight: primarySubjects.filter((r) => getBmiCategory(r.bmi).key === "underweight").length,
+    normal: primarySubjects.filter((r) => getBmiCategory(r.bmi).key === "normal").length,
+    overweight: primarySubjects.filter((r) => getBmiCategory(r.bmi).key === "overweight").length,
   };
 
   const pendingCount = rows.filter((r) => getSubjectStatus(r) === "pending").length;
-  const approvedCount = rows.filter((r) => {
+  const approvedCount = primarySubjects.filter((r) => {
     const st = getSubjectStatus(r);
     return st === "approved" || st === "completed";
   }).length;
-  const completedCount = rows.filter((r) => getSubjectStatus(r) === "completed").length;
+  const completedCount = primarySubjects.filter((r) => getSubjectStatus(r) === "completed").length;
   const rejectedCount = rows.filter((r) => getSubjectStatus(r) === "rejected").length;
 
   return (
@@ -1852,6 +2382,18 @@ function SubjectsPage() {
                 </SelectContent>
               </Select>
 
+              <Select value={subjectTypeFilter} onValueChange={setSubjectTypeFilter}>
+                <SelectTrigger className="w-36 h-9 text-xs">
+                  <SelectValue placeholder="ประเภทซับเจค" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">ประเภท: ทั้งหมด</SelectItem>
+                  <SelectItem value="internal">บุคลากร/นิสิตภายใน</SelectItem>
+                  <SelectItem value="external">บุคคลภายนอก</SelectItem>
+                  <SelectItem value="reserve">อาสาสมัครสำรอง</SelectItem>
+                </SelectContent>
+              </Select>
+
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -1859,6 +2401,7 @@ function SubjectsPage() {
                   setGenderFilter("all");
                   setBmiFilter("all");
                   setAllergyFilter("all");
+                  setSubjectTypeFilter("all");
                   setStatusFilter("approved");
                 }}
                 className="h-9 px-3 text-xs text-muted-foreground hover:text-primary gap-1"
@@ -1900,15 +2443,18 @@ function SubjectsPage() {
                   }
 
                   const lastSessionDate = (() => {
-                    if (!r.lab_sessions || r.lab_sessions.length === 0) return "-";
-                    const completed = r.lab_sessions.filter(
-                      (s: any) => s.status === "completed" || s.status === "in_progress",
-                    );
-                    if (completed.length === 0) return "-";
-                    const latest = new Date(
-                      Math.max(...completed.map((s: any) => new Date(s.scheduled_at).getTime())),
-                    );
-                    return latest.toLocaleDateString("en-GB", {
+                    if (!Array.isArray(r.lab_sessions) || r.lab_sessions.length === 0) return "-";
+                    const validTimes = r.lab_sessions
+                      .filter(
+                        (s: any) =>
+                          (s.status === "completed" || s.status === "in_progress") &&
+                          s.scheduled_at,
+                      )
+                      .map((s: any) => new Date(s.scheduled_at).getTime())
+                      .filter((t: number) => !isNaN(t) && t > 0);
+                    if (validTimes.length === 0) return "-";
+                    const latestTime = Math.max(...validTimes);
+                    return formatDateSafe(latestTime, {
                       day: "numeric",
                       month: "short",
                       year: "numeric",
@@ -1942,10 +2488,16 @@ function SubjectsPage() {
                                     "text-[9px] px-1.5 py-0.2 rounded font-medium border",
                                     r.subject_type === "internal"
                                       ? "bg-accent text-accent-foreground border-accent-foreground/20"
-                                      : "bg-secondary text-secondary-foreground border-secondary-foreground/25",
+                                      : r.subject_type === "reserve"
+                                        ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                                        : "bg-secondary text-secondary-foreground border-secondary-foreground/25",
                                   )}
                                 >
-                                  {r.subject_type === "internal" ? "ภายใน" : "ภายนอก"}
+                                  {r.subject_type === "internal"
+                                    ? "ภายใน"
+                                    : r.subject_type === "reserve"
+                                      ? "สำรอง"
+                                      : "ภายนอก"}
                                 </span>
                               )}
                             </div>
@@ -2102,483 +2654,577 @@ function SubjectsPage() {
           onOpenChange={(o) => !o && setSelectedFolderSubject(null)}
         >
           <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto overflow-x-hidden p-0 gap-0 rounded-xl border [&>button]:hidden">
-            {/* Folder Header */}
-            <div
-              className={cn(
-                "p-6 border-b flex justify-between items-start",
-                selectedFolderSubject.gender === "female"
-                  ? "bg-purple-50/60 dark:bg-purple-950/30"
-                  : "bg-sky-50/60 dark:bg-sky-950/30",
-              )}
-            >
-              <div className="space-y-1">
-                <div
-                  className={cn(
-                    "text-[10px] font-bold w-fit px-2 py-0.5 rounded uppercase tracking-wider",
-                    selectedFolderSubject.gender === "female"
-                      ? "text-purple-800 dark:text-purple-400 bg-purple-100/60 dark:bg-purple-950/50"
-                      : "text-sky-800 dark:text-sky-400 bg-sky-100/60 dark:bg-sky-950/50",
-                  )}
-                >
-                  แฟ้มประวัติส่วนตัว: {selectedFolderSubject.subject_code || "รอยืนยันรหัส"}
-                </div>
-                <DialogTitle className="text-xl font-bold flex items-center gap-2">
-                  <FolderOpen
+            <SafeDialogContent onClose={() => setSelectedFolderSubject(null)}>
+              {/* Folder Header */}
+              <div
+                className={cn(
+                  "p-6 border-b flex justify-between items-start",
+                  selectedFolderSubject.gender === "female"
+                    ? "bg-purple-50/60 dark:bg-purple-950/30"
+                    : "bg-sky-50/60 dark:bg-sky-950/30",
+                )}
+              >
+                <div className="space-y-1">
+                  <div
                     className={cn(
-                      "size-5",
+                      "text-[10px] font-bold w-fit px-2 py-0.5 rounded uppercase tracking-wider",
                       selectedFolderSubject.gender === "female"
-                        ? "text-purple-500"
-                        : "text-sky-500",
+                        ? "text-purple-800 dark:text-purple-400 bg-purple-100/60 dark:bg-purple-950/50"
+                        : "text-sky-800 dark:text-sky-400 bg-sky-100/60 dark:bg-sky-950/50",
                     )}
-                  />
-                  {selectedFolderSubject.first_name} {selectedFolderSubject.last_name}
-                </DialogTitle>
-                <p className="text-xs text-muted-foreground font-medium">
-                  เบอร์โทรศัพท์: {selectedFolderSubject.phone || "-"}
-                </p>
-              </div>
-
-              <div className="flex flex-col items-end gap-2">
-                <div className="flex gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      const r = selectedFolderSubject;
-                      setEditingSubject(r);
-                      setTitle(r.title || "");
-                      setFirstName(r.first_name);
-                      setLastName(r.last_name);
-                      setNickname(r.nickname || "");
-                      setGender(r.gender);
-                      setAge(String(r.age));
-                      setWeightKg(String(r.weight_kg));
-                      setHeightCm(String(r.height_cm));
-                      setPhone(r.phone || "");
-                      setContactChannel(r.contact_channel || "");
-                      setAvailableTimes(Array.isArray(r.available_times) ? r.available_times : []);
-                      setAllergyGroup(r.allergy_group || "non_allergic");
-                      setAllergyDiagnosed(r.allergy_diagnosed || "");
-                      setAllergySymptoms(
-                        Array.isArray(r.allergy_symptoms) ? r.allergy_symptoms : [],
-                      );
-                      setSymptomFrequency(r.symptom_frequency || "");
-                      setLifeImpact(r.life_impact || "");
-                      setAntihistamineUse(r.antihistamine_use || "");
-                      setRespiratoryDisease(r.respiratory_disease || "");
-                      setSmoking(r.smoking || "never");
-                      setSubjectCode(r.subject_code || "");
-                      setSubjectType(r.subject_type || "external");
-                      setBankName(r.bank_name || "");
-                      setBankAccountNumber(r.bank_account_number || "");
-                      setBankAccountName(r.bank_account_name || "");
-                      setPromptpayNumber(r.promptpay_number || "");
-                      setBirthDate(r.birth_date || "");
-                      setBmiNotes(r.bmi_notes || "");
-
-                      setSelectedFolderSubject(null);
-                    }}
                   >
-                    <Edit className="size-3 mr-1" /> แก้ไขประวัติ
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() => setSelectedFolderSubject(null)}
-                  >
-                    <X className="size-3 mr-1" /> ปิดแฟ้มประวัติ
-                  </Button>
+                    แฟ้มประวัติส่วนตัว: {selectedFolderSubject.subject_code || "รอยืนยันรหัส"}
+                  </div>
+                  <DialogTitle className="text-xl font-bold flex items-center gap-2">
+                    <FolderOpen
+                      className={cn(
+                        "size-5",
+                        selectedFolderSubject.gender === "female"
+                          ? "text-purple-500"
+                          : "text-sky-500",
+                      )}
+                    />
+                    {selectedFolderSubject.first_name} {selectedFolderSubject.last_name}
+                  </DialogTitle>
+                  <p className="text-xs text-muted-foreground font-medium">
+                    เบอร์โทรศัพท์: {selectedFolderSubject.phone || "-"}
+                  </p>
                 </div>
-              </div>
-            </div>
-            {/* Custom Styled Folder Tabs (Angled overlap style like in the mockup image) */}
-            <div
-              className={cn(
-                "flex px-6 pt-3 gap-0.5 border-b border-border/60",
-                selectedFolderSubject.gender === "female"
-                  ? "bg-purple-50/20 dark:bg-purple-950/10"
-                  : "bg-sky-50/20 dark:bg-sky-950/10",
-              )}
-            >
-              <button
-                onClick={() => setDetailTab("personal")}
-                className={cn(
-                  "px-5 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 relative border-t border-x cursor-pointer",
-                  detailTab === "personal"
-                    ? "bg-background text-primary border-border z-10 -mb-[1px] shadow-xs font-bold"
-                    : "bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
-                )}
-              >
-                <span className="flex items-center gap-1.5">
-                  <User className="size-3.5" />
-                  ข้อมูลส่วนตัว
-                </span>
-              </button>
-              <button
-                onClick={() => setDetailTab("before")}
-                className={cn(
-                  "px-5 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 relative border-t border-x cursor-pointer",
-                  detailTab === "before"
-                    ? "bg-background text-primary border-border z-10 -mb-[1px] shadow-xs font-bold"
-                    : "bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
-                )}
-              >
-                <span className="flex items-center gap-1.5">
-                  <ClipboardList className="size-3.5" />
-                  ข้อมูลก่อนการทดลอง
-                </span>
-              </button>
-              <button
-                onClick={() => setDetailTab("during")}
-                className={cn(
-                  "px-5 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 relative border-t border-x cursor-pointer",
-                  detailTab === "during"
-                    ? "bg-background text-primary border-border z-10 -mb-[1px] shadow-xs font-bold"
-                    : "bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
-                )}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Activity className="size-3.5" />
-                  ข้อมูลระหว่างการทดลอง
-                </span>
-              </button>
-            </div>
 
-            {/* Folder Details Body */}
-            <div className="p-6 min-h-[350px]">
-              {/* Tab 1: ข้อมูลส่วนตัว */}
-              {detailTab === "personal" && (
-                <div className="space-y-5 animate-in fade-in duration-200">
-                  <div className="space-y-3">
-                    <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                      <User className="size-4 text-primary" />
-                      ข้อมูลประวัติทางกายภาพและรายละเอียดทั่วไป
-                    </h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-muted/20 p-4 rounded-xl border border-border/40">
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">ชื่อเล่น</p>
-                        <p className="text-sm font-semibold">
-                          {selectedFolderSubject.nickname || "-"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">เพศ</p>
-                        <p className="text-sm font-semibold">
-                          {selectedFolderSubject.gender === "male"
-                            ? "ชาย"
-                            : selectedFolderSubject.gender === "female"
-                              ? "หญิง"
-                              : "อื่นๆ"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">อายุ</p>
-                        <p className="text-sm font-semibold">{selectedFolderSubject.age} ปี</p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">ดัชนีมวลกาย (BMI)</p>
-                        <p className="text-sm font-semibold">
-                          {Number(selectedFolderSubject.bmi || 0).toFixed(1)}{" "}
-                          <span className="text-xs font-normal text-muted-foreground">
-                            ({getBmiCategory(selectedFolderSubject.bmi).label})
-                          </span>
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">น้ำหนัก / ส่วนสูง</p>
-                        <p className="text-sm font-semibold">
-                          {selectedFolderSubject.weight_kg} kg / {selectedFolderSubject.height_cm}{" "}
-                          cm
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">วัน/เดือน/ปี เกิด</p>
-                        <p className="text-sm font-semibold">
-                          {selectedFolderSubject.birth_date
-                            ? new Date(selectedFolderSubject.birth_date).toLocaleDateString("th-TH")
-                            : "-"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[10px] text-muted-foreground">กลุ่มโรคภูมิแพ้</p>
-                        <Badge
-                          variant={
-                            selectedFolderSubject.allergy_group === "allergic"
-                              ? "secondary"
-                              : "outline"
-                          }
-                          className="text-[10px] mt-0.5 font-normal"
-                        >
-                          {selectedFolderSubject.allergy_group === "allergic"
-                            ? "กลุ่มภูมิแพ้"
-                            : "ไม่ใช่ภูมิแพ้"}
-                        </Badge>
-                      </div>
-                      <div className="space-y-0.5 col-span-2">
-                        <p className="text-[10px] text-muted-foreground">หมายเหตุเกณฑ์ BMI</p>
-                        <p className="text-xs font-semibold text-muted-foreground truncate">
-                          {selectedFolderSubject.bmi_notes || "-"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5 col-span-2">
-                        <p className="text-[10px] text-muted-foreground">ที่อยู่อาศัย</p>
-                        <p className="text-xs font-semibold text-muted-foreground truncate">
-                          {selectedFolderSubject.current_address || "ไม่ได้ระบุที่อยู่"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5 col-span-2">
-                        <p className="text-[10px] text-muted-foreground">
-                          วันเวลาที่สะดวกเข้าร่วมการทดลอง
-                        </p>
-                        <p className="text-xs font-semibold text-muted-foreground truncate">
-                          {Array.isArray(selectedFolderSubject.available_times) &&
-                            selectedFolderSubject.available_times.length > 0
-                            ? selectedFolderSubject.available_times.join(", ")
-                            : "-"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5 col-span-2">
-                        <p className="text-[10px] text-muted-foreground">ช่องทางการติดต่อ</p>
-                        <div className="text-xs font-semibold text-foreground space-y-0.5 mt-1">
-                          <div>
-                            <span className="text-muted-foreground font-medium text-[10px]">
-                              เบอร์โทร:
-                            </span>{" "}
-                            {selectedFolderSubject.phone || "-"}
-                          </div>
-                          {selectedFolderSubject.email && (
-                            <div>
-                              <span className="text-muted-foreground font-medium text-[10px]">
-                                อีเมล:
-                              </span>{" "}
-                              {selectedFolderSubject.email}
-                            </div>
-                          )}
-                          {selectedFolderSubject.contact_channel && (
-                            <div>
-                              <span className="text-muted-foreground font-medium text-[10px]">
-                                สำรอง (FB/IG/Line):
-                              </span>{" "}
-                              {selectedFolderSubject.contact_channel}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                <div className="flex flex-col items-end gap-2">
+                  <div className="flex gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        const r = selectedFolderSubject;
+                        setEditingSubject(r);
+                        setTitle(r.title || "");
+                        setFirstName(r.first_name);
+                        setLastName(r.last_name);
+                        setNickname(r.nickname || "");
+                        setGender(r.gender);
+                        setAge(String(r.age));
+                        setWeightKg(String(r.weight_kg));
+                        setHeightCm(String(r.height_cm));
+                        setPhone(r.phone || "");
+                        setContactChannel(r.contact_channel || "");
+                        setAvailableTimes(
+                          Array.isArray(r.available_times) ? r.available_times : [],
+                        );
+                        setAllergyGroup(r.allergy_group || "non_allergic");
+                        setAllergyDiagnosed(r.allergy_diagnosed || "");
+                        setAllergySymptoms(
+                          Array.isArray(r.allergy_symptoms) ? r.allergy_symptoms : [],
+                        );
+                        setSymptomFrequency(r.symptom_frequency || "");
+                        setLifeImpact(r.life_impact || "");
+                        setAntihistamineUse(r.antihistamine_use || "");
+                        setRespiratoryDisease(r.respiratory_disease || "");
+                        setSmoking(r.smoking || "never");
+                        setSubjectCode(r.subject_code || "");
+                        setSubjectType(r.subject_type || "external");
+                        setBankName(r.bank_name || "");
+                        setBankAccountNumber(r.bank_account_number || "");
+                        setBankAccountName(r.bank_account_name || "");
+                        setPromptpayNumber(r.promptpay_number || "");
+                        setBirthDate(r.birth_date || "");
+                        setBmiNotes(r.bmi_notes || "");
 
-                    {/* Quota group status for this subject */}
-                    {(() => {
-                      const getQuotaBmiCategory = (bmiVal: number | null) => {
-                        if (!bmiVal) return "normal";
-                        if (bmiVal < 18.5) return "underweight";
-                        if (bmiVal < 25.0) return "normal";
-                        return "overweight";
-                      };
+                        setCurrentAddress(r.current_address || "");
+                        setHometownAddress(r.hometown_address || "");
+                        setResidenceDuration(r.residence_duration || "");
+                        setWindowFrequency(r.window_frequency || "");
 
-                      const targetBmiCat = getQuotaBmiCategory(selectedFolderSubject.bmi);
-                      const matchingQuota = quotaRows.find(
-                        (r) =>
-                          r.gender === selectedFolderSubject.gender &&
-                          r.bmi_category === targetBmiCat &&
-                          r.allergy_group === selectedFolderSubject.allergy_group,
-                      );
+                        let sn: any = {};
+                        if (r.notes) {
+                          try {
+                            sn = typeof r.notes === "string" ? JSON.parse(r.notes) : r.notes;
+                          } catch (e) {}
+                        }
+                        setHometownMatch(sn.hometown_match || "");
+                        setAcFrequency(sn.ac_frequency || "");
+                        setAirPurifierUse(sn.air_purifier_use || "");
+                        setAirPurifierHours(sn.air_purifier_hours || "");
+                        setFilterChangeFrequency(sn.filter_change_frequency || "");
+                        setFilterChangeOther(sn.filter_change_other || "");
+                        setSmokingStatus(sn.smoking_status || r.smoking || "");
+                        setSmokingDuration(sn.smoking_duration || "");
+                        setFamilySmoking(sn.family_smoking || "");
+                        setMedicalDiagnosisRespiratory(sn.medical_diagnosis_respiratory || "");
+                        setMedicalDiagnosisDetails(sn.medical_diagnosis_details || "");
 
-                      if (!matchingQuota) return null;
-
-                      return (
-                        <div className="mt-4 p-4 rounded-xl border bg-muted/10 border-border/60 space-y-2 animate-in fade-in duration-200">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-muted-foreground flex items-center gap-1.5">
-                              <Target className="size-3.5 text-primary" /> สถานะโควตาประจำกลุ่ม (เพศ
-                              × BMI × ภูมิแพ้)
-                            </span>
-                            <span className="font-bold text-primary">
-                              {matchingQuota.current_count ?? 0} / {matchingQuota.target_count ?? 0}{" "}
-                              คน
-                            </span>
-                          </div>
-
-                          <Progress
-                            value={
-                              matchingQuota.target_count
-                                ? ((matchingQuota.current_count ?? 0) /
-                                  matchingQuota.target_count) *
-                                100
-                                : 0
-                            }
-                            className="h-2 bg-muted"
-                          />
-
-                          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                            <span>
-                              กลุ่ม: {selectedFolderSubject.gender === "male" ? "ชาย" : "หญิง"} ×{" "}
-                              {targetBmiCat === "underweight"
-                                ? "น้ำหนักน้อย"
-                                : targetBmiCat === "normal"
-                                  ? "น้ำหนักปกติ"
-                                  : "น้ำหนักเกิน"}{" "}
-                              ×{" "}
-                              {selectedFolderSubject.allergy_group === "allergic"
-                                ? "มีภูมิแพ้"
-                                : "ไม่มีภูมิแพ้"}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Bank Details section - ONLY for external subjects */}
-                    {selectedFolderSubject.subject_type === "external" && (
-                      <div className="mt-4 p-4 rounded-xl border border-sky-200/60 dark:border-sky-900/30 bg-sky-50/20 dark:bg-sky-950/10 space-y-3 animate-in fade-in duration-300">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-primary uppercase tracking-wider">
-                          <CreditCard className="size-4 text-sky-500" /> ช่องทางโอนเงินค่าตอบแทน
-                          (เฉพาะอาสาสมัครภายนอก)
-                        </div>
-                        <div className="grid grid-cols-2 gap-4 text-xs">
-                          <div className="space-y-0.5">
-                            <p className="text-[10px] text-muted-foreground">ชื่อธนาคาร</p>
-                            <p className="text-sm font-semibold text-foreground">
-                              {selectedFolderSubject.bank_name || "-"}
-                            </p>
-                          </div>
-                          <div className="space-y-0.5">
-                            <p className="text-[10px] text-muted-foreground">เลขที่บัญชีธนาคาร</p>
-                            <p className="text-sm font-semibold text-foreground font-mono">
-                              {selectedFolderSubject.bank_account_number || "-"}
-                            </p>
-                          </div>
-                          <div className="space-y-0.5">
-                            <p className="text-[10px] text-muted-foreground">ชื่อบัญชีธนาคาร</p>
-                            <p className="text-sm font-semibold text-foreground">
-                              {selectedFolderSubject.bank_account_name || "-"}
-                            </p>
-                          </div>
-                          <div className="space-y-0.5">
-                            <p className="text-[10px] text-muted-foreground">
-                              เบอร์พร้อมเพย์ (PromptPay)
-                            </p>
-                            <p className="text-sm font-semibold text-foreground font-mono">
-                              {selectedFolderSubject.promptpay_number || "-"}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                        setSelectedFolderSubject(null);
+                      }}
+                    >
+                      <Edit className="size-3 mr-1" /> แก้ไขประวัติ
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => setSelectedFolderSubject(null)}
+                    >
+                      <X className="size-3 mr-1" /> ปิดแฟ้มประวัติ
+                    </Button>
                   </div>
                 </div>
-              )}
+              </div>
+              {/* Custom Styled Folder Tabs (Angled overlap style like in the mockup image) */}
+              <div
+                className={cn(
+                  "flex px-6 pt-3 gap-0.5 border-b border-border/60",
+                  selectedFolderSubject.gender === "female"
+                    ? "bg-purple-50/20 dark:bg-purple-950/10"
+                    : "bg-sky-50/20 dark:bg-sky-950/10",
+                )}
+              >
+                <button
+                  onClick={() => setDetailTab("personal")}
+                  className={cn(
+                    "px-5 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 relative border-t border-x cursor-pointer",
+                    detailTab === "personal"
+                      ? "bg-background text-primary border-border z-10 -mb-[1px] shadow-xs font-bold"
+                      : "bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
+                  )}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <User className="size-3.5" />
+                    ข้อมูลส่วนตัว
+                  </span>
+                </button>
+                <button
+                  onClick={() => setDetailTab("before")}
+                  className={cn(
+                    "px-5 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 relative border-t border-x cursor-pointer",
+                    detailTab === "before"
+                      ? "bg-background text-primary border-border z-10 -mb-[1px] shadow-xs font-bold"
+                      : "bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
+                  )}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <ClipboardList className="size-3.5" />
+                    ข้อมูลก่อนการทดลอง
+                  </span>
+                </button>
+                <button
+                  onClick={() => setDetailTab("during")}
+                  className={cn(
+                    "px-5 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 relative border-t border-x cursor-pointer",
+                    detailTab === "during"
+                      ? "bg-background text-primary border-border z-10 -mb-[1px] shadow-xs font-bold"
+                      : "bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
+                  )}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Activity className="size-3.5" />
+                    ข้อมูลระหว่างการทดลอง
+                  </span>
+                </button>
+              </div>
 
-              {/* Tab 2: ข้อมูลก่อนการทดลอง */}
-              {detailTab === "before" &&
-                (() => {
-                  const surveyNotes = (() => {
-                    if (!selectedFolderSubject.notes) return {};
-                    try {
-                      return typeof selectedFolderSubject.notes === "string"
-                        ? JSON.parse(selectedFolderSubject.notes)
-                        : selectedFolderSubject.notes;
-                    } catch (e) {
-                      return {};
-                    }
-                  })();
-
-                  return (
-                    <div className="space-y-5 animate-in fade-in duration-200">
+              {/* Folder Details Body */}
+              <div className="p-6 min-h-[350px]">
+                {/* Tab 1: ข้อมูลส่วนตัว */}
+                {detailTab === "personal" && (
+                  <div className="space-y-5 animate-in fade-in duration-200">
+                    <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                          <Heart className="size-4 text-rose-500" />
-                          องค์ประกอบร่างกาย (Body Composition)
+                          <User className="size-4 text-primary" />
+                          ข้อมูลประวัติทางกายภาพและรายละเอียดทั่วไป
                         </h4>
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 text-[10px]"
-                          onClick={() => {
-                            setVitalsFor({
-                              id: selectedFolderSubject.id,
-                              name: `${selectedFolderSubject.first_name} ${selectedFolderSubject.last_name}`,
-                            });
-                          }}
+                          className="h-7 text-xs bg-primary/5 text-primary hover:bg-primary/10 border-primary/20"
+                          onClick={() => openFolderPersonalEdit(selectedFolderSubject)}
                         >
-                          จัดการสัญญาณชีพ / องค์ประกอบร่างกาย
+                          <Edit className="size-3 mr-1" /> แก้ไขข้อมูลส่วนตัว
                         </Button>
                       </div>
-                      {!selectedFolderSubject.vitals ||
-                        selectedFolderSubject.vitals.length === 0 ? (
-                        <div className="text-center py-6 border rounded-xl text-xs text-muted-foreground bg-muted/10 border-dashed">
-                          ไม่มีประวัติสัญญาณชีพที่ถูกบันทึก
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-muted/20 p-4 rounded-xl border border-border/40">
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">ชื่อเล่น</p>
+                          <p className="text-sm font-semibold">
+                            {selectedFolderSubject.nickname || "-"}
+                          </p>
                         </div>
-                      ) : (
-                        <div className="border rounded-xl overflow-hidden max-h-40 overflow-y-auto text-xs">
-                          <table className="w-full text-left">
-                            <thead className="bg-muted text-[10px] uppercase text-muted-foreground">
-                              <tr>
-                                <th className="px-4 py-2">วันที่ตรวจ</th>
-                                <th className="px-4 py-2">น้ำหนัก (kg)</th>
-                                <th className="px-4 py-2">ส่วนสูง (cm)</th>
-                                <th className="px-4 py-2">ความดัน (bp)</th>
-                                <th className="px-4 py-2">ชีพจร (hr)</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y">
-                              {(() => {
-                                const sortedVitalsAsc = [...selectedFolderSubject.vitals].sort(
-                                  (a: any, b: any) =>
-                                    new Date(a.recorded_at).getTime() -
-                                    new Date(b.recorded_at).getTime(),
-                                );
-                                const v = sortedVitalsAsc.reduce((acc: any, curr: any) => {
-                                  const merged = { ...acc };
-                                  for (const key in curr) {
-                                    if (curr[key] !== null && curr[key] !== undefined && curr[key] !== "") {
-                                      merged[key] = curr[key];
-                                    }
-                                  }
-                                  return merged;
-                                }, {});
-                                if (!v || !v.id) return null;
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">เพศ</p>
+                          <p className="text-sm font-semibold">
+                            {selectedFolderSubject.gender === "male"
+                              ? "ชาย"
+                              : selectedFolderSubject.gender === "female"
+                                ? "หญิง"
+                                : "อื่นๆ"}
+                          </p>
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">อายุ</p>
+                          <p className="text-sm font-semibold">{selectedFolderSubject.age} ปี</p>
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">ดัชนีมวลกาย (BMI)</p>
+                          <p className="text-sm font-semibold">
+                            {Number(selectedFolderSubject.bmi || 0).toFixed(1)}{" "}
+                            <span className="text-xs font-normal text-muted-foreground">
+                              ({getBmiCategory(selectedFolderSubject.bmi).label})
+                            </span>
+                          </p>
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">น้ำหนัก / ส่วนสูง</p>
+                          <p className="text-sm font-semibold">
+                            {selectedFolderSubject.weight_kg} kg / {selectedFolderSubject.height_cm}{" "}
+                            cm
+                          </p>
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">วัน/เดือน/ปี เกิด</p>
+                          <p className="text-sm font-semibold">
+                            {formatDateSafe(selectedFolderSubject.birth_date)}
+                          </p>
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-[10px] text-muted-foreground">กลุ่มโรคภูมิแพ้</p>
+                          <Badge
+                            variant={
+                              selectedFolderSubject.allergy_group === "allergic"
+                                ? "secondary"
+                                : "outline"
+                            }
+                            className="text-[10px] mt-0.5 font-normal"
+                          >
+                            {selectedFolderSubject.allergy_group === "allergic"
+                              ? "กลุ่มภูมิแพ้"
+                              : "ไม่ใช่ภูมิแพ้"}
+                          </Badge>
+                        </div>
+                        <div className="space-y-0.5 col-span-2">
+                          <p className="text-[10px] text-muted-foreground">หมายเหตุเกณฑ์ BMI</p>
+                          <p className="text-xs font-semibold text-muted-foreground truncate">
+                            {selectedFolderSubject.bmi_notes || "-"}
+                          </p>
+                        </div>
+                        <div className="space-y-0.5 col-span-2">
+                          <p className="text-[10px] text-muted-foreground">ที่อยู่อาศัย</p>
+                          <p className="text-xs font-semibold text-muted-foreground truncate">
+                            {selectedFolderSubject.current_address || "ไม่ได้ระบุที่อยู่"}
+                          </p>
+                        </div>
+                        <div className="space-y-0.5 col-span-2">
+                          <p className="text-[10px] text-muted-foreground">
+                            วันเวลาที่สะดวกเข้าร่วมการทดลอง
+                          </p>
+                          <p className="text-xs font-semibold text-muted-foreground truncate">
+                            {Array.isArray(selectedFolderSubject.available_times) &&
+                            selectedFolderSubject.available_times.length > 0
+                              ? selectedFolderSubject.available_times.join(", ")
+                              : "-"}
+                          </p>
+                        </div>
+                        <div className="space-y-0.5 col-span-2">
+                          <p className="text-[10px] text-muted-foreground">ช่องทางการติดต่อ</p>
+                          <div className="text-xs font-semibold text-foreground space-y-0.5 mt-1">
+                            <div>
+                              <span className="text-muted-foreground font-medium text-[10px]">
+                                เบอร์โทร:
+                              </span>{" "}
+                              {selectedFolderSubject.phone || "-"}
+                            </div>
+                            {selectedFolderSubject.email && (
+                              <div>
+                                <span className="text-muted-foreground font-medium text-[10px]">
+                                  อีเมล:
+                                </span>{" "}
+                                {selectedFolderSubject.email}
+                              </div>
+                            )}
+                            {selectedFolderSubject.contact_channel && (
+                              <div>
+                                <span className="text-muted-foreground font-medium text-[10px]">
+                                  สำรอง (FB/IG/Line):
+                                </span>{" "}
+                                {selectedFolderSubject.contact_channel}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
 
-                                return (
-                                  <Fragment key={v.id}>
-                                    <tr className="hover:bg-muted/30 border-b-0">
-                                      <td className="px-4 py-2 font-medium">
-                                        {new Date(v.recorded_at).toLocaleDateString("th-TH", {
-                                          dateStyle: "short",
-                                        })}{" "}
-                                        {new Date(v.recorded_at).toLocaleTimeString("th-TH", {
-                                          hour: "2-digit",
-                                          minute: "2-digit",
-                                        })}{" "}
-                                        น.
-                                      </td>
-                                      <td className="px-4 py-2 tabular-nums">
-                                        {v.weight_kg ?? "-"} kg
-                                      </td>
-                                      <td className="px-4 py-2 tabular-nums">
-                                        {v.height_cm ?? "-"} cm
-                                      </td>
-                                      <td className="px-4 py-2 tabular-nums">
-                                        {v.bp_systolic ?? "-"}/{v.bp_diastolic ?? "-"} mmHg
-                                      </td>
-                                      <td className="px-4 py-2 tabular-nums">
-                                        {v.heart_rate ?? "-"} bpm
-                                      </td>
-                                    </tr>
-                                    {(v.body_age ||
-                                      v.body_fat_pct ||
-                                      v.body_fat_kg ||
-                                      v.muscle_pct ||
-                                      v.muscle_kg ||
-                                      v.fat_free_mass_kg ||
-                                      v.bone_mass_kg ||
-                                      v.bmr ||
-                                      v.body_water_pct ||
-                                      v.protein ||
-                                      v.skeletal_muscle_kg ||
-                                      v.visceral_fat_index ||
-                                      v.body_comp_notes) && (
+                      {/* Quota group status for this subject */}
+                      {(() => {
+                        const getQuotaBmiCategory = (bmiVal: number | null) => {
+                          if (!bmiVal) return "normal";
+                          if (bmiVal < 18.5) return "underweight";
+                          if (bmiVal < 25.0) return "normal";
+                          return "overweight";
+                        };
+
+                        const targetBmiCat = getQuotaBmiCategory(selectedFolderSubject.bmi);
+                        const effectiveAllergyGroup =
+                          selectedFolderSubject.allergy_group ||
+                          (selectedFolderSubject.has_allergy ? "allergic" : "non_allergic");
+
+                        const matchingQuota = quotaRows.find(
+                          (r) =>
+                            r.gender === selectedFolderSubject.gender &&
+                            r.bmi_category === targetBmiCat &&
+                            r.allergy_group === effectiveAllergyGroup,
+                        );
+
+                        if (!matchingQuota) return null;
+
+                        if (selectedFolderSubject.subject_type === "reserve") {
+                          const hasQuotaSlot =
+                            matchingQuota &&
+                            (matchingQuota.current_count ?? 0) < (matchingQuota.target_count ?? 0);
+                          return (
+                            <div className="mt-4 p-4 rounded-xl border bg-amber-500/10 border-amber-500/30 space-y-2 animate-in fade-in duration-200">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                                  <Target className="size-3.5 text-amber-600" /> สถานะประเภท:
+                                  อาสาสมัครสำรอง (Reserve)
+                                </span>
+                                <Badge className="bg-amber-500 text-white font-bold text-[10px] px-2 h-5">
+                                  สำรอง
+                                </Badge>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                อาสาสมัครท่านนี้อยู่ในสถานะสำรอง (ไม่ถูกนับรวมในโควตาหลัก) —
+                                โควตาหลักประจำกลุ่มปัจจุบัน:{" "}
+                                <span className="font-bold text-foreground">
+                                  {matchingQuota
+                                    ? `${matchingQuota.current_count ?? 0} / ${matchingQuota.target_count ?? 0} คน`
+                                    : "-"}
+                                </span>
+                              </p>
+                              {hasQuotaSlot ? (
+                                <div className="text-emerald-600 dark:text-emerald-400 font-bold text-[11px] flex items-center gap-1 mt-1">
+                                  ✓ มีโควตาหลักประจำกลุ่มว่างแล้ว! คุณสามารถกด [แก้ไขข้อมูลส่วนตัว]
+                                  เพื่อปรับเป็น ภายใน หรือ ภายนอก ได้
+                                </div>
+                              ) : (
+                                <div className="text-amber-600 dark:text-amber-400 text-[11px] mt-1">
+                                  ℹ โควตาหลักประจำกลุ่มเต็มอยู่
+                                  หากมีสิทธิ์ว่างสามารถย้ายเป็นซับเจคจริงได้
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="mt-4 p-4 rounded-xl border bg-muted/10 border-border/60 space-y-2 animate-in fade-in duration-200">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-muted-foreground flex items-center gap-1.5">
+                                <Target className="size-3.5 text-primary" /> สถานะโควตาประจำกลุ่ม
+                                (เพศ × BMI × ภูมิแพ้)
+                              </span>
+                              <span className="font-bold text-primary">
+                                {matchingQuota.current_count ?? 0} /{" "}
+                                {matchingQuota.target_count ?? 0} คน
+                              </span>
+                            </div>
+
+                            <Progress
+                              value={
+                                matchingQuota.target_count
+                                  ? ((matchingQuota.current_count ?? 0) /
+                                      matchingQuota.target_count) *
+                                    100
+                                  : 0
+                              }
+                              className="h-2 bg-muted"
+                            />
+
+                            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                              <span>
+                                กลุ่ม: {selectedFolderSubject.gender === "male" ? "ชาย" : "หญิง"} ×{" "}
+                                {targetBmiCat === "underweight"
+                                  ? "น้ำหนักน้อย"
+                                  : targetBmiCat === "normal"
+                                    ? "น้ำหนักปกติ"
+                                    : "น้ำหนักเกิน"}{" "}
+                                ×{" "}
+                                {selectedFolderSubject.allergy_group === "allergic"
+                                  ? "มีภูมิแพ้"
+                                  : "ไม่มีภูมิแพ้"}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Bank Details section - ONLY for external subjects */}
+                      {selectedFolderSubject.subject_type === "external" && (
+                        <div className="mt-4 p-4 rounded-xl border border-sky-200/60 dark:border-sky-900/30 bg-sky-50/20 dark:bg-sky-950/10 space-y-3 animate-in fade-in duration-300">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-primary uppercase tracking-wider">
+                              <CreditCard className="size-4 text-sky-500" /> ช่องทางโอนเงินค่าตอบแทน
+                              (เฉพาะอาสาสมัครภายนอก)
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border-sky-200 dark:bg-sky-950/30 dark:text-sky-400 dark:border-sky-800/40"
+                              onClick={() => openFolderBankEdit(selectedFolderSubject)}
+                            >
+                              <Edit className="size-3 mr-1" /> แก้ไขข้อมูลการโอนเงิน
+                            </Button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-4 text-xs">
+                            <div className="space-y-0.5">
+                              <p className="text-[10px] text-muted-foreground">ชื่อธนาคาร</p>
+                              <p className="text-sm font-semibold text-foreground">
+                                {selectedFolderSubject.bank_name || "-"}
+                              </p>
+                            </div>
+                            <div className="space-y-0.5">
+                              <p className="text-[10px] text-muted-foreground">เลขที่บัญชีธนาคาร</p>
+                              <p className="text-sm font-semibold text-foreground font-mono">
+                                {selectedFolderSubject.bank_account_number || "-"}
+                              </p>
+                            </div>
+                            <div className="space-y-0.5">
+                              <p className="text-[10px] text-muted-foreground">ชื่อบัญชีธนาคาร</p>
+                              <p className="text-sm font-semibold text-foreground">
+                                {selectedFolderSubject.bank_account_name || "-"}
+                              </p>
+                            </div>
+                            <div className="space-y-0.5">
+                              <p className="text-[10px] text-muted-foreground">
+                                เบอร์พร้อมเพย์ (PromptPay)
+                              </p>
+                              <p className="text-sm font-semibold text-foreground font-mono">
+                                {selectedFolderSubject.promptpay_number || "-"}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Tab 2: ข้อมูลก่อนการทดลอง */}
+                {detailTab === "before" &&
+                  (() => {
+                    const surveyNotes = (() => {
+                      if (!selectedFolderSubject.notes) return {};
+                      try {
+                        const parsed =
+                          typeof selectedFolderSubject.notes === "string"
+                            ? JSON.parse(selectedFolderSubject.notes)
+                            : selectedFolderSubject.notes;
+                        return parsed && typeof parsed === "object" ? parsed : {};
+                      } catch (e) {
+                        return {};
+                      }
+                    })();
+
+                    return (
+                      <div className="space-y-5 animate-in fade-in duration-200">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                            <Heart className="size-4 text-rose-500" />
+                            องค์ประกอบร่างกาย (Body Composition)
+                          </h4>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-[10px]"
+                            onClick={() => {
+                              setVitalsFor({
+                                id: selectedFolderSubject.id,
+                                name: `${selectedFolderSubject.first_name} ${selectedFolderSubject.last_name}`,
+                              });
+                            }}
+                          >
+                            จัดการสัญญาณชีพ / องค์ประกอบร่างกาย
+                          </Button>
+                        </div>
+                        {!Array.isArray(selectedFolderSubject.vitals) ||
+                        selectedFolderSubject.vitals.length === 0 ? (
+                          <div className="text-center py-6 border rounded-xl text-xs text-muted-foreground bg-muted/10 border-dashed">
+                            ไม่มีประวัติสัญญาณชีพที่ถูกบันทึก
+                          </div>
+                        ) : (
+                          <div className="border rounded-xl overflow-hidden max-h-40 overflow-y-auto text-xs">
+                            <table className="w-full text-left">
+                              <thead className="bg-muted text-[10px] uppercase text-muted-foreground">
+                                <tr>
+                                  <th className="px-4 py-2">วันที่ตรวจ</th>
+                                  <th className="px-4 py-2">น้ำหนัก (kg)</th>
+                                  <th className="px-4 py-2">ส่วนสูง (cm)</th>
+                                  <th className="px-4 py-2">ความดัน (bp)</th>
+                                  <th className="px-4 py-2">ชีพจร (hr)</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y">
+                                {(() => {
+                                  const vitalsArr = Array.isArray(selectedFolderSubject.vitals)
+                                    ? selectedFolderSubject.vitals
+                                    : [];
+                                  const sortedVitalsAsc = [...vitalsArr].sort(
+                                    (a: any, b: any) =>
+                                      (new Date(a?.recorded_at || 0).getTime() || 0) -
+                                      (new Date(b?.recorded_at || 0).getTime() || 0),
+                                  );
+                                  const v = sortedVitalsAsc.reduce((acc: any, curr: any) => {
+                                    const merged = { ...acc };
+                                    for (const key in curr) {
+                                      if (
+                                        curr[key] !== null &&
+                                        curr[key] !== undefined &&
+                                        curr[key] !== ""
+                                      ) {
+                                        merged[key] = curr[key];
+                                      }
+                                    }
+                                    return merged;
+                                  }, {});
+                                  if (!v || !v.id) return null;
+
+                                  return (
+                                    <Fragment key={v.id}>
+                                      <tr className="hover:bg-muted/30 border-b-0">
+                                        <td className="px-4 py-2 font-medium">
+                                          {formatDateSafe(v.recorded_at, { dateStyle: "short" })}{" "}
+                                          {formatTimeSafe(v.recorded_at, {
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                          })}{" "}
+                                          น.
+                                        </td>
+                                        <td className="px-4 py-2 tabular-nums">
+                                          {v.weight_kg ?? "-"} kg
+                                        </td>
+                                        <td className="px-4 py-2 tabular-nums">
+                                          {v.height_cm ?? "-"} cm
+                                        </td>
+                                        <td className="px-4 py-2 tabular-nums">
+                                          {v.bp_systolic ?? "-"}/{v.bp_diastolic ?? "-"} mmHg
+                                        </td>
+                                        <td className="px-4 py-2 tabular-nums">
+                                          {v.heart_rate ?? "-"} bpm
+                                        </td>
+                                      </tr>
+                                      {(v.body_age ||
+                                        v.body_fat_pct ||
+                                        v.body_fat_kg ||
+                                        v.muscle_pct ||
+                                        v.muscle_kg ||
+                                        v.fat_free_mass_kg ||
+                                        v.bone_mass_kg ||
+                                        v.bmr ||
+                                        v.body_water_pct ||
+                                        v.protein ||
+                                        v.skeletal_muscle_kg ||
+                                        v.visceral_fat_index ||
+                                        v.body_comp_notes) && (
                                         <tr className="bg-muted/5">
                                           <td colSpan={6} className="px-4 pb-3 pt-0">
                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-purple-500/5 dark:bg-purple-950/10 p-3 rounded-lg border border-purple-500/10 dark:border-purple-900/30">
@@ -2653,7 +3299,9 @@ function SubjectsPage() {
                                                 </span>
                                               </div>
                                               <div>
-                                                <span className="text-muted-foreground">โปรตีน:</span>{" "}
+                                                <span className="text-muted-foreground">
+                                                  โปรตีน:
+                                                </span>{" "}
                                                 <span className="font-semibold">
                                                   {v.protein ?? "-"}%
                                                 </span>
@@ -2684,119 +3332,140 @@ function SubjectsPage() {
                                           </td>
                                         </tr>
                                       )}
-                                  </Fragment>
-                                );
-                              })()}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
+                                    </Fragment>
+                                  );
+                                })()}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
 
-                      {/* ข้อมูลประวัติสุขภาพเบื้องต้น (บันทึกตอนสมัครโดยอาสาสมัคร) */}
-                      <div className="space-y-3">
-                        <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                          <FileText className="size-4 text-primary" />
-                          ประวัติสุขภาพเบื้องต้น (บันทึกตอนสมัครโดยอาสาสมัคร)
-                        </h4>
-                        <div className="grid grid-cols-2 gap-3 bg-muted/20 p-4 rounded-xl border border-border/40 text-xs">
-                          <p>
-                            กลุ่มโรคภูมิแพ้:{" "}
-                            <span className="font-semibold">
-                              {selectedFolderSubject.allergy_group === "allergic"
-                                ? "กลุ่มภูมิแพ้"
-                                : "ไม่ใช่กลุ่มภูมิแพ้"}
-                            </span>
-                          </p>
-                          <p>
-                            ได้รับการวินิจฉัยจากแพทย์:{" "}
-                            <span className="font-semibold">
-                              {selectedFolderSubject.allergy_diagnosed === "yes" ? (
-                                <Badge
-                                  variant="outline"
-                                  className="w-24 justify-center text-[10px] font-bold bg-accent text-accent-foreground border-accent/20 dark:bg-accent/20 dark:text-accent-foreground"
-                                >
-                                  ใช่ (โดยแพทย์)
-                                </Badge>
-                              ) : selectedFolderSubject.allergy_diagnosed === "no" ? (
-                                "ไม่ใช่ (ไม่เคยพบแพทย์)"
-                              ) : selectedFolderSubject.allergy_diagnosed === "unsure" ? (
-                                "ไม่แน่ใจ"
-                              ) : (
-                                "-"
-                              )}
-                            </span>
-                          </p>
-                          <p className="col-span-2">
-                            อาการแพ้เมื่อสัมผัสฝุ่น:{" "}
-                            <span className="font-semibold">
-                              {Array.isArray(selectedFolderSubject.allergy_symptoms) &&
-                                selectedFolderSubject.allergy_symptoms.length > 0
-                                ? selectedFolderSubject.allergy_symptoms.join(", ")
-                                : "ไม่มี / ไม่ได้ระบุ"}
-                            </span>
-                          </p>
-                          <p className="col-span-2">
-                            โรคระบบทางเดินหายใจอื่น:{" "}
-                            <span className="font-semibold">
-                              {selectedFolderSubject.respiratory_disease || "-"}
-                            </span>
-                          </p>
-                          <p>
-                            พฤติกรรมสูบบุหรี่:{" "}
-                            <span className="font-semibold">
-                              {selectedFolderSubject.smoking === "never"
-                                ? "ไม่เคยสูบ"
-                                : selectedFolderSubject.smoking === "former"
-                                  ? "เคยสูบ (เลิกแล้ว)"
-                                  : selectedFolderSubject.smoking === "current"
-                                    ? "สูบประจำ"
-                                    : "-"}
-                            </span>
-                          </p>
-                          <p>
-                            ความถี่การแสดงอาการ:{" "}
-                            <span className="font-semibold">
-                              {selectedFolderSubject.symptom_frequency === "none"
-                                ? "ไม่มีอาการ"
-                                : selectedFolderSubject.symptom_frequency === "rare"
-                                  ? "นาน ๆ ครั้ง"
-                                  : selectedFolderSubject.symptom_frequency === "weekly"
-                                    ? "สัปดาห์ละครั้ง"
-                                    : selectedFolderSubject.symptom_frequency === "daily"
-                                      ? "เกือบทุกวัน / ทุกวัน"
-                                      : "-"}
-                            </span>
-                          </p>
-                          <p className="col-span-2">
-                            ประวัติโรคหัวใจ/หลอดเลือด/ระบบประสาท:{" "}
-                            <span className="font-semibold text-rose-600 dark:text-rose-400">
-                              {surveyNotes.medical_diagnosis_respiratory === "yes" ? "มี" : "ไม่มี"}
-                            </span>
-                          </p>
-                          {surveyNotes.medical_diagnosis_details && (
-                            <p className="col-span-2">
-                              รายละเอียดโรคประจำตัว:{" "}
+                        {/* ข้อมูลประวัติสุขภาพเบื้องต้น (บันทึกตอนสมัครโดยอาสาสมัคร) */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                              <FileText className="size-4 text-primary" />
+                              ประวัติสุขภาพเบื้องต้น (บันทึกตอนสมัครโดยอาสาสมัคร)
+                            </h4>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs bg-primary/5 text-primary hover:bg-primary/10 border-primary/20"
+                              onClick={() => openFolderHealthEdit(selectedFolderSubject)}
+                            >
+                              <Edit className="size-3 mr-1" /> แก้ไขประวัติสุขภาพ
+                            </Button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 bg-muted/20 p-4 rounded-xl border border-border/40 text-xs">
+                            <p>
+                              กลุ่มโรคภูมิแพ้:{" "}
                               <span className="font-semibold">
-                                {surveyNotes.medical_diagnosis_details}
+                                {selectedFolderSubject.allergy_group === "allergic"
+                                  ? "กลุ่มภูมิแพ้"
+                                  : "ไม่ใช่กลุ่มภูมิแพ้"}
                               </span>
                             </p>
-                          )}
-                          <p className="col-span-2">
-                            ผลกระทบของฝุ่นต่อชีวิตประจำวัน:{" "}
-                            <span className="font-semibold">
-                              {selectedFolderSubject.life_impact || "-"}
-                            </span>
-                          </p>
+                            <p>
+                              ได้รับการวินิจฉัยจากแพทย์:{" "}
+                              <span className="font-semibold">
+                                {selectedFolderSubject.allergy_diagnosed === "yes" ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="w-24 justify-center text-[10px] font-bold bg-accent text-accent-foreground border-accent/20 dark:bg-accent/20 dark:text-accent-foreground"
+                                  >
+                                    ใช่ (โดยแพทย์)
+                                  </Badge>
+                                ) : selectedFolderSubject.allergy_diagnosed === "no" ? (
+                                  "ไม่ใช่ (ไม่เคยพบแพทย์)"
+                                ) : selectedFolderSubject.allergy_diagnosed === "unsure" ? (
+                                  "ไม่แน่ใจ"
+                                ) : (
+                                  "-"
+                                )}
+                              </span>
+                            </p>
+                            <p className="col-span-2">
+                              อาการแพ้เมื่อสัมผัสฝุ่น:{" "}
+                              <span className="font-semibold">
+                                {Array.isArray(selectedFolderSubject.allergy_symptoms) &&
+                                selectedFolderSubject.allergy_symptoms.length > 0
+                                  ? selectedFolderSubject.allergy_symptoms.join(", ")
+                                  : "ไม่มี / ไม่ได้ระบุ"}
+                              </span>
+                            </p>
+                            <p className="col-span-2">
+                              โรคระบบทางเดินหายใจอื่น:{" "}
+                              <span className="font-semibold">
+                                {selectedFolderSubject.respiratory_disease || "-"}
+                              </span>
+                            </p>
+                            <p>
+                              พฤติกรรมสูบบุหรี่:{" "}
+                              <span className="font-semibold">
+                                {selectedFolderSubject.smoking === "never"
+                                  ? "ไม่เคยสูบ"
+                                  : selectedFolderSubject.smoking === "former"
+                                    ? "เคยสูบ (เลิกแล้ว)"
+                                    : selectedFolderSubject.smoking === "current"
+                                      ? "สูบประจำ"
+                                      : "-"}
+                              </span>
+                            </p>
+                            <p>
+                              ความถี่การแสดงอาการ:{" "}
+                              <span className="font-semibold">
+                                {selectedFolderSubject.symptom_frequency === "none"
+                                  ? "ไม่มีอาการ"
+                                  : selectedFolderSubject.symptom_frequency === "rare"
+                                    ? "นาน ๆ ครั้ง"
+                                    : selectedFolderSubject.symptom_frequency === "weekly"
+                                      ? "สัปดาห์ละครั้ง"
+                                      : selectedFolderSubject.symptom_frequency === "daily"
+                                        ? "เกือบทุกวัน / ทุกวัน"
+                                        : "-"}
+                              </span>
+                            </p>
+                            <p className="col-span-2">
+                              ประวัติโรคหัวใจ/หลอดเลือด/ระบบประสาท:{" "}
+                              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                {surveyNotes.medical_diagnosis_respiratory === "yes"
+                                  ? "มี"
+                                  : "ไม่มี"}
+                              </span>
+                            </p>
+                            {surveyNotes.medical_diagnosis_details && (
+                              <p className="col-span-2">
+                                รายละเอียดโรคประจำตัว:{" "}
+                                <span className="font-semibold">
+                                  {surveyNotes.medical_diagnosis_details}
+                                </span>
+                              </p>
+                            )}
+                            <p className="col-span-2">
+                              ผลกระทบของฝุ่นต่อชีวิตประจำวัน:{" "}
+                              <span className="font-semibold">
+                                {selectedFolderSubject.life_impact || "-"}
+                              </span>
+                            </p>
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Environmental and Health Survey */}
-                      {(selectedFolderSubject.current_address || selectedFolderSubject.notes) && (
+                        {/* Environmental and Health Survey */}
                         <div className="space-y-3">
-                          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                            <FileText className="size-4 text-emerald-600" />
-                            แบบสำรวจสิ่งแวดล้อมและสุขภาพเพิ่มเติม (บันทึกโดย Admin)
-                          </h4>
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                              <FileText className="size-4 text-emerald-600" />
+                              แบบสำรวจสิ่งแวดล้อมและสุขภาพเพิ่มเติม (บันทึกโดย Admin)
+                            </h4>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40"
+                              onClick={() => openFolderSurveyEdit(selectedFolderSubject)}
+                            >
+                              <Edit className="size-3 mr-1" /> แก้ไขแบบสำรวจ
+                            </Button>
+                          </div>
                           <div className="grid grid-cols-2 gap-3 bg-muted/20 p-4 rounded-xl border border-border/40 text-xs">
                             <p className="col-span-2">
                               ที่อยู่ปัจจุบัน:{" "}
@@ -2888,355 +3557,953 @@ function SubjectsPage() {
                             </p>
                           </div>
                         </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                      </div>
+                    );
+                  })()}
 
-              {/* Tab 3: ข้อมูลระหว่างการทดลอง */}
-              {detailTab === "during" && (
-                <div className="space-y-5 animate-in fade-in duration-200">
-                  <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <ClipboardList className="size-4 text-emerald-500" />
-                    บันทึกและผลสัมฤทธิ์จากการทดลอง
-                  </h4>
-                  {!selectedFolderSubject.lab_sessions ||
+                {/* Tab 3: ข้อมูลระหว่างการทดลอง */}
+                {detailTab === "during" && (
+                  <div className="space-y-5 animate-in fade-in duration-200">
+                    <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                      <ClipboardList className="size-4 text-emerald-500" />
+                      บันทึกและผลสัมฤทธิ์จากการทดลอง
+                    </h4>
+                    {!Array.isArray(selectedFolderSubject.lab_sessions) ||
                     selectedFolderSubject.lab_sessions.length === 0 ? (
-                    <div className="text-center py-6 border rounded-xl text-xs text-muted-foreground bg-muted/10 border-dashed">
-                      ไม่มีประวัติคิวงานการทดลองของอาสาสมัครท่านนี้
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {selectedFolderSubject.lab_sessions.map((ls: any) => {
-                        const rounds = [
-                          { name: "ช่วงที่ 1", data: ls.section1 },
-                          { name: "ช่วงที่ 2", data: ls.section2 },
-                          { name: "ช่วงที่ 3", data: ls.section3 },
-                          { name: "ช่วงที่ 4", data: ls.section4 },
-                        ];
+                      <div className="text-center py-6 border rounded-xl text-xs text-muted-foreground bg-muted/10 border-dashed">
+                        ไม่มีประวัติคิวงานการทดลองของอาสาสมัครท่านนี้
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {selectedFolderSubject.lab_sessions.map((ls: any) => {
+                          const parseRoundData = (sec: any) => {
+                            if (!sec) return {};
+                            try {
+                              const parsed = typeof sec === "string" ? JSON.parse(sec) : sec;
+                              return parsed && typeof parsed === "object" ? parsed : {};
+                            } catch (e) {
+                              return {};
+                            }
+                          };
+                          const rounds = [
+                            { name: "ช่วงที่ 1", data: parseRoundData(ls.section1) },
+                            { name: "ช่วงที่ 2", data: parseRoundData(ls.section2) },
+                            { name: "ช่วงที่ 3", data: parseRoundData(ls.section3) },
+                            { name: "ช่วงที่ 4", data: parseRoundData(ls.section4) },
+                          ];
 
-                        return (
-                          <div key={ls.id} className="border rounded-xl p-4 bg-muted/10 space-y-3">
-                            <div className="flex items-center justify-between text-xs border-b pb-2">
-                              <div className="flex items-center gap-2">
-                                <Calendar className="size-3.5 text-muted-foreground" />
-                                <span className="font-semibold">
-                                  {new Date(ls.scheduled_at).toLocaleDateString("th-TH", {
-                                    dateStyle: "long",
-                                  })}
-                                </span>
-                                <span className="text-muted-foreground">
-                                  (
-                                  {new Date(ls.scheduled_at).toLocaleTimeString("th-TH", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })}{" "}
-                                  น.)
-                                </span>
-                              </div>
-                              {ls.status === "completed" ? (
-                                <Badge
-                                  variant="outline"
-                                  className="w-24 justify-center text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200/30 dark:bg-emerald-950/40 dark:text-emerald-400"
-                                >
-                                  เสร็จสิ้น
-                                </Badge>
-                              ) : ls.status === "in_progress" ? (
-                                <Badge
-                                  variant="outline"
-                                  className="w-24 justify-center text-[10px] font-bold bg-[#EBE8FC] text-[#9580D4] border-[#EBE8FC]/20 dark:bg-purple-950/40 dark:text-purple-300"
-                                >
-                                  กำลังทดลอง
-                                </Badge>
-                              ) : (
-                                <Badge
-                                  variant="outline"
-                                  className="w-24 justify-center text-[10px] font-bold bg-secondary text-secondary-foreground border-secondary-foreground/20"
-                                >
-                                  รอนัดหมาย
-                                </Badge>
-                              )}
-                            </div>
-
-                            {/* Precheck display */}
-                            {ls.pre_check && (
-                              <div className="text-[11px] bg-amber-500/5 border border-amber-500/10 rounded p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                <p>
-                                  นอนหลับ:{" "}
+                          return (
+                            <div
+                              key={ls.id}
+                              className="border rounded-xl p-4 bg-muted/10 space-y-3"
+                            >
+                              <div className="flex items-center justify-between text-xs border-b pb-2">
+                                <div className="flex items-center gap-2">
+                                  <Calendar className="size-3.5 text-muted-foreground" />
                                   <span className="font-semibold">
-                                    {(() => {
-                                      const pc = ls.pre_check as any;
-                                      if (pc.sleep_duration === "less_6h") return "น้อยกว่า 6 ชม.";
-                                      if (pc.sleep_duration === "6_8h") return "ประมาณ 6-8 ชม.";
-                                      if (pc.sleep_duration === "more_8h") return "มากกว่า 8 ชม.";
-                                      return pc.sleep_6_8h ? "ประมาณ 6-8 ชม." : "น้อยกว่า 6 ชม.";
-                                    })()}
+                                    {formatDateSafe(ls.scheduled_at, { dateStyle: "long" })}
                                   </span>
-                                </p>
-                                <p>
-                                  มีไข้/ไม่สบาย:{" "}
-                                  <span className="font-semibold">
-                                    {(() => {
-                                      const pc = ls.pre_check as any;
-                                      if (pc.sick_today === "yes") return "มี";
-                                      if (pc.sick_today === "no") return "ไม่มี";
-                                      return pc.physio_condition
-                                        ? "มี (หรือมีประจำเดือน)"
-                                        : "ไม่มี";
-                                    })()}
+                                  <span className="text-muted-foreground">
+                                    (
+                                    {formatTimeSafe(ls.scheduled_at, {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}{" "}
+                                    น.)
                                   </span>
-                                </p>
-                                {((ls.pre_check as any).period_today ||
-                                  selectedFolderSubject.gender === "female") && (
-                                    <p>
-                                      มีประจำเดือน:{" "}
-                                      <span className="font-semibold">
-                                        {(() => {
-                                          const pc = ls.pre_check as any;
-                                          if (pc.period_today === "yes") return "ใช่";
-                                          if (pc.period_today === "no") return "ไม่ใช่";
-                                          return pc.physio_condition ? "ใช่ (หรือมีไข้)" : "ไม่ใช่";
-                                        })()}
-                                      </span>
-                                    </p>
-                                  )}
-                                <p>
-                                  คาเฟอีน (24 ชม.):{" "}
-                                  <span className="font-semibold">
-                                    {(() => {
-                                      const pc = ls.pre_check as any;
-                                      if (pc.caffeine_use === "yes") return "ดื่ม";
-                                      if (pc.caffeine_use === "no") return "ไม่ได้ดื่ม";
-                                      return pc.caffeine_24h ? "ดื่ม/บริโภค" : "ไม่ได้ดื่ม";
-                                    })()}
-                                  </span>
-                                </p>
-                                <p>
-                                  แอลกอฮอล์ (24 ชม.):{" "}
-                                  <span className="font-semibold">
-                                    {(() => {
-                                      const pc = ls.pre_check as any;
-                                      if (pc.alcohol_use === "yes") return "ดื่ม";
-                                      if (pc.alcohol_use === "no") return "ไม่ได้ดื่ม";
-                                      return pc.caffeine_24h ? "ดื่ม/บริโภค" : "ไม่ได้ดื่ม";
-                                    })()}
-                                  </span>
-                                </p>
-                                <p>
-                                  สูบบุหรี่ (24 ชม.):{" "}
-                                  <span className="font-semibold">
-                                    {(() => {
-                                      const pc = ls.pre_check as any;
-                                      if (pc.smoking_use === "yes") return "สูบ";
-                                      if (pc.smoking_use === "no") return "ไม่ได้สูบ";
-                                      return pc.smoking_24h ? "สูบ" : "ไม่ได้สูบ";
-                                    })()}
-                                  </span>
-                                </p>
-                                <p>
-                                  ทานยา (24 ชม.):{" "}
-                                  <span className="font-semibold">
-                                    {(() => {
-                                      const pc = ls.pre_check as any;
-                                      const isMeds =
-                                        pc.meds_use === "yes" || (!pc.meds_use && pc.take_meds);
-                                      return isMeds
-                                        ? `ทาน (${pc.meds_details || "-"})`
-                                        : "ไม่ได้ทาน";
-                                    })()}
-                                  </span>
-                                </p>
-                                {(() => {
-                                  const pc = ls.pre_check as any;
-                                  const allergySyms = parseAllergySymptoms(pc.allergy_symptoms);
-                                  if (allergySyms === "-") return null;
-                                  return (
-                                    <p className="col-span-2">
-                                      อาการภูมิแพ้วันนี้:{" "}
-                                      <span className="font-semibold text-amber-700 dark:text-amber-400">
-                                        {allergySyms}
-                                      </span>
-                                    </p>
-                                  );
-                                })()}
-                                {(() => {
-                                  const pc = ls.pre_check as any;
-                                  if (!pc.allergy_duration) return null;
-                                  return (
-                                    <p className="col-span-2">
-                                      ระยะเวลาอาการภูมิแพ้วันนี้:{" "}
-                                      <span className="font-semibold">
-                                        {pc.allergy_duration === "less_1h"
-                                          ? "น้อยกว่า 1 ชม./วัน"
-                                          : pc.allergy_duration === "more_1h"
-                                            ? "1 ชม. หรือมากกว่า/วัน"
-                                            : pc.allergy_duration}
-                                      </span>
-                                    </p>
-                                  );
-                                })()}
-                                {(() => {
-                                  const pc = ls.pre_check as any;
-                                  const asthmaSyms = parseAsthmaSymptoms(pc.asthma_symptoms);
-                                  if (asthmaSyms === "-") return null;
-                                  return (
-                                    <p className="col-span-2">
-                                      อาการหอบหืดวันนี้:{" "}
-                                      <span className="font-semibold text-rose-700 dark:text-rose-400">
-                                        {asthmaSyms}
-                                      </span>
-                                    </p>
-                                  );
-                                })()}
-                                {(ls.pre_check as any).other_issues && (
-                                  <p className="col-span-2">
-                                    บันทึกเพิ่มเติม:{" "}
-                                    <span className="font-semibold">
-                                      {(ls.pre_check as any).other_issues}
-                                    </span>
-                                  </p>
+                                </div>
+                                {ls.status === "completed" ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="w-24 justify-center text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200/30 dark:bg-emerald-950/40 dark:text-emerald-400"
+                                  >
+                                    เสร็จสิ้น
+                                  </Badge>
+                                ) : ls.status === "in_progress" ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="w-24 justify-center text-[10px] font-bold bg-[#EBE8FC] text-[#9580D4] border-[#EBE8FC]/20 dark:bg-purple-950/40 dark:text-purple-300"
+                                  >
+                                    กำลังทดลอง
+                                  </Badge>
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="w-24 justify-center text-[10px] font-bold bg-secondary text-secondary-foreground border-secondary-foreground/20"
+                                  >
+                                    รอนัดหมาย
+                                  </Badge>
                                 )}
                               </div>
-                            )}
 
-                            {/* Round Ratings */}
-                            {(ls.status === "completed" || ls.status === "in_progress") && (
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                                {rounds.map((rnd, i) => {
-                                  const comfort = (rnd.data as any)?.comfort_rating ?? "-";
-                                  const symps = (rnd.data as any)?.symptoms ?? [];
-                                  const otherSymp = (rnd.data as any)?.other_symptoms ?? "";
+                              {/* Precheck display */}
+                              {Boolean(ls.pre_check) &&
+                                (() => {
+                                  let pc: any = {};
+                                  try {
+                                    pc =
+                                      typeof ls.pre_check === "string"
+                                        ? JSON.parse(ls.pre_check)
+                                        : ls.pre_check || {};
+                                  } catch (e) {
+                                    pc = {};
+                                  }
+                                  if (!pc || typeof pc !== "object") pc = {};
 
                                   return (
-                                    <div
-                                      key={i}
-                                      className="bg-muted/30 p-2 rounded-lg border text-[11px]"
-                                    >
-                                      <p className="font-bold text-muted-foreground text-[10px] uppercase">
-                                        {rnd.name}
-                                      </p>
-                                      <p className="mt-0.5">
-                                        ความสบาย:{" "}
-                                        <span className="font-semibold text-primary">
-                                          {comfort}/5
+                                    <div className="text-[11px] bg-amber-500/5 border border-amber-500/10 rounded p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                      <p>
+                                        นอนหลับ:{" "}
+                                        <span className="font-semibold">
+                                          {(() => {
+                                            if (pc.sleep_duration === "less_6h")
+                                              return "น้อยกว่า 6 ชม.";
+                                            if (pc.sleep_duration === "6_8h")
+                                              return "ประมาณ 6-8 ชม.";
+                                            if (pc.sleep_duration === "more_8h")
+                                              return "มากกว่า 8 ชม.";
+                                            return pc.sleep_6_8h
+                                              ? "ประมาณ 6-8 ชม."
+                                              : "น้อยกว่า 6 ชม.";
+                                          })()}
                                         </span>
                                       </p>
-                                      <p className="mt-0.5 leading-tight">
-                                        อาการ:{" "}
-                                        <span className="text-[10px] text-muted-foreground">
-                                          {symps.length > 0 ? symps.join(", ") : "ไม่มี"}
+                                      <p>
+                                        มีไข้/ไม่สบาย:{" "}
+                                        <span className="font-semibold">
+                                          {(() => {
+                                            if (pc.sick_today === "yes") return "มี";
+                                            if (pc.sick_today === "no") return "ไม่มี";
+                                            return pc.physio_condition
+                                              ? "มี (หรือมีประจำเดือน)"
+                                              : "ไม่มี";
+                                          })()}
                                         </span>
                                       </p>
-                                      {otherSymp && (
-                                        <p className="mt-0.5 leading-tight text-[10px] italic text-muted-foreground">
-                                          อื่นๆ: {otherSymp}
+                                      {(pc.period_today ||
+                                        selectedFolderSubject?.gender === "female") && (
+                                        <p>
+                                          มีประจำเดือน:{" "}
+                                          <span className="font-semibold">
+                                            {(() => {
+                                              if (pc.period_today === "yes") return "ใช่";
+                                              if (pc.period_today === "no") return "ไม่ใช่";
+                                              return pc.physio_condition
+                                                ? "ใช่ (หรือมีไข้)"
+                                                : "ไม่ใช่";
+                                            })()}
+                                          </span>
+                                        </p>
+                                      )}
+                                      <p>
+                                        คาเฟอีน (24 ชม.):{" "}
+                                        <span className="font-semibold">
+                                          {(() => {
+                                            if (pc.caffeine_use === "yes") return "ดื่ม";
+                                            if (pc.caffeine_use === "no") return "ไม่ได้ดื่ม";
+                                            return pc.caffeine_24h ? "ดื่ม/บริโภค" : "ไม่ได้ดื่ม";
+                                          })()}
+                                        </span>
+                                      </p>
+                                      <p>
+                                        แอลกอฮอล์ (24 ชม.):{" "}
+                                        <span className="font-semibold">
+                                          {(() => {
+                                            if (pc.alcohol_use === "yes") return "ดื่ม";
+                                            if (pc.alcohol_use === "no") return "ไม่ได้ดื่ม";
+                                            return pc.caffeine_24h ? "ดื่ม/บริโภค" : "ไม่ได้ดื่ม";
+                                          })()}
+                                        </span>
+                                      </p>
+                                      <p>
+                                        สูบบุหรี่ (24 ชม.):{" "}
+                                        <span className="font-semibold">
+                                          {(() => {
+                                            if (pc.smoking_use === "yes") return "สูบ";
+                                            if (pc.smoking_use === "no") return "ไม่ได้สูบ";
+                                            return pc.smoking_24h ? "สูบ" : "ไม่ได้สูบ";
+                                          })()}
+                                        </span>
+                                      </p>
+                                      <p>
+                                        ทานยา (24 ชม.):{" "}
+                                        <span className="font-semibold">
+                                          {(() => {
+                                            const isMeds =
+                                              pc.meds_use === "yes" ||
+                                              (!pc.meds_use && pc.take_meds);
+                                            return isMeds
+                                              ? `ทาน (${pc.meds_details || "-"})`
+                                              : "ไม่ได้ทาน";
+                                          })()}
+                                        </span>
+                                      </p>
+                                      {(() => {
+                                        const allergySyms = parseAllergySymptoms(
+                                          pc.allergy_symptoms,
+                                        );
+                                        if (allergySyms === "-") return null;
+                                        return (
+                                          <p className="col-span-2">
+                                            อาการภูมิแพ้วันนี้:{" "}
+                                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                                              {allergySyms}
+                                            </span>
+                                          </p>
+                                        );
+                                      })()}
+                                      {(() => {
+                                        if (!pc.allergy_duration) return null;
+                                        return (
+                                          <p className="col-span-2">
+                                            ระยะเวลาอาการภูมิแพ้วันนี้:{" "}
+                                            <span className="font-semibold">
+                                              {pc.allergy_duration === "less_1h"
+                                                ? "น้อยกว่า 1 ชม./วัน"
+                                                : pc.allergy_duration === "more_1h"
+                                                  ? "1 ชม. หรือมากกว่า/วัน"
+                                                  : pc.allergy_duration}
+                                            </span>
+                                          </p>
+                                        );
+                                      })()}
+                                      {(() => {
+                                        const asthmaSyms = parseAsthmaSymptoms(pc.asthma_symptoms);
+                                        if (asthmaSyms === "-") return null;
+                                        return (
+                                          <p className="col-span-2">
+                                            อาการหอบหืดวันนี้:{" "}
+                                            <span className="font-semibold text-rose-700 dark:text-rose-400">
+                                              {asthmaSyms}
+                                            </span>
+                                          </p>
+                                        );
+                                      })()}
+                                      {pc.other_issues && (
+                                        <p className="col-span-2">
+                                          บันทึกเพิ่มเติม:{" "}
+                                          <span className="font-semibold">{pc.other_issues}</span>
                                         </p>
                                       )}
                                     </div>
                                   );
-                                })}
-                              </div>
-                            )}
+                                })()}
 
-                            {/* Session Notes */}
-                            {ls.notes && (
-                              <div className="text-[11px] bg-muted/40 p-2.5 rounded border border-border/40">
-                                <span className="font-bold text-muted-foreground">
-                                  บันทึกเพิ่มเติมจากห้องปฏิบัติการ:
-                                </span>
-                                <p className="mt-0.5 leading-relaxed italic text-muted-foreground">
-                                  {ls.notes}
-                                </p>
-                              </div>
-                            )}
+                              {/* Round Ratings */}
+                              {(ls.status === "completed" || ls.status === "in_progress") && (
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                                  {rounds.map((rnd, i) => {
+                                    const comfort = (rnd.data as any)?.comfort_rating ?? "-";
+                                    const rawSymps = (rnd.data as any)?.symptoms;
+                                    const symps = Array.isArray(rawSymps) ? rawSymps : [];
+                                    const otherSymp = (rnd.data as any)?.other_symptoms ?? "";
 
-                            {/* Post Evaluation feedback */}
-                            {ls.post_eval &&
-                              (() => {
-                                try {
-                                  const pe =
-                                    typeof ls.post_eval === "string"
-                                      ? JSON.parse(ls.post_eval)
-                                      : ls.post_eval;
-                                  if (!pe.convenience && !pe.overall_satisfaction) return null;
-                                  return (
-                                    <div className="text-[11px] bg-emerald-500/5 dark:bg-emerald-950/10 border border-emerald-500/10 dark:border-emerald-900/30 rounded p-3 space-y-2">
-                                      <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                                        <Heart className="size-3.5" /> ผลประเมินหลังการทดลอง
+                                    return (
+                                      <div
+                                        key={i}
+                                        className="bg-muted/30 p-2 rounded-lg border text-[11px]"
+                                      >
+                                        <p className="font-bold text-muted-foreground text-[10px] uppercase">
+                                          {rnd.name}
+                                        </p>
+                                        <p className="mt-0.5">
+                                          ความสบาย:{" "}
+                                          <span className="font-semibold text-primary">
+                                            {comfort}/5
+                                          </span>
+                                        </p>
+                                        <p className="mt-0.5 leading-tight">
+                                          อาการ:{" "}
+                                          <span className="text-[10px] text-muted-foreground">
+                                            {symps.length > 0 ? symps.join(", ") : "ไม่มี"}
+                                          </span>
+                                        </p>
+                                        {otherSymp && (
+                                          <p className="mt-0.5 leading-tight text-[10px] italic text-muted-foreground">
+                                            อื่นๆ: {otherSymp}
+                                          </p>
+                                        )}
                                       </div>
-                                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-medium">
-                                        <div>
-                                          ความสะดวกสบาย:{" "}
-                                          <span className="font-bold text-primary">
-                                            {pe.convenience ?? "-"} / 5
-                                          </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* Session Notes */}
+                              {ls.notes && (
+                                <div className="text-[11px] bg-muted/40 p-2.5 rounded border border-border/40">
+                                  <span className="font-bold text-muted-foreground">
+                                    บันทึกเพิ่มเติมจากห้องปฏิบัติการ:
+                                  </span>
+                                  <p className="mt-0.5 leading-relaxed italic text-muted-foreground">
+                                    {ls.notes}
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* Post Evaluation feedback */}
+                              {ls.post_eval &&
+                                (() => {
+                                  try {
+                                    const pe =
+                                      typeof ls.post_eval === "string"
+                                        ? JSON.parse(ls.post_eval)
+                                        : ls.post_eval;
+                                    if (!pe || typeof pe !== "object") return null;
+                                    if (!pe.convenience && !pe.overall_satisfaction) return null;
+                                    return (
+                                      <div className="text-[11px] bg-emerald-500/5 dark:bg-emerald-950/10 border border-emerald-500/10 dark:border-emerald-900/30 rounded p-3 space-y-2">
+                                        <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                                          <Heart className="size-3.5" /> ผลประเมินหลังการทดลอง
                                         </div>
-                                        <div>
-                                          ความเข้าใจขั้นตอน:{" "}
-                                          <span className="font-bold text-primary">
-                                            {pe.understanding ?? "-"} / 5
-                                          </span>
+                                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-medium">
+                                          <div>
+                                            ความสะดวกสบาย:{" "}
+                                            <span className="font-bold text-primary">
+                                              {pe.convenience ?? "-"} / 5
+                                            </span>
+                                          </div>
+                                          <div>
+                                            ความเข้าใจขั้นตอน:{" "}
+                                            <span className="font-bold text-primary">
+                                              {pe.understanding ?? "-"} / 5
+                                            </span>
+                                          </div>
+                                          <div>
+                                            ความเหมาะสมเวลา:{" "}
+                                            <span className="font-bold text-primary">
+                                              {pe.duration_appropriateness ?? "-"} / 5
+                                            </span>
+                                          </div>
+                                          <div>
+                                            ความปลอดภัย:{" "}
+                                            <span className="font-bold text-primary">
+                                              {pe.safety_feeling ?? "-"} / 5
+                                            </span>
+                                          </div>
+                                          <div>
+                                            ความพึงพอใจโดยรวม:{" "}
+                                            <span className="font-bold text-primary">
+                                              {pe.overall_satisfaction ?? "-"} / 5
+                                            </span>
+                                          </div>
                                         </div>
-                                        <div>
-                                          ความเหมาะสมเวลา:{" "}
-                                          <span className="font-bold text-primary">
-                                            {pe.duration_appropriateness ?? "-"} / 5
-                                          </span>
-                                        </div>
-                                        <div>
-                                          ความปลอดภัย:{" "}
-                                          <span className="font-bold text-primary">
-                                            {pe.safety_feeling ?? "-"} / 5
-                                          </span>
-                                        </div>
-                                        <div>
-                                          ความพึงพอใจโดยรวม:{" "}
-                                          <span className="font-bold text-primary">
-                                            {pe.overall_satisfaction ?? "-"} / 5
-                                          </span>
-                                        </div>
+                                        {pe.suggestions && (
+                                          <div className="mt-1 border-t border-emerald-500/10 pt-1 text-muted-foreground">
+                                            <span className="font-bold">ข้อเสนอแนะเพิ่มเติม:</span>{" "}
+                                            {pe.suggestions}
+                                          </div>
+                                        )}
                                       </div>
-                                      {pe.suggestions && (
-                                        <div className="mt-1 border-t border-emerald-500/10 pt-1 text-muted-foreground">
-                                          <span className="font-bold">ข้อเสนอแนะเพิ่มเติม:</span>{" "}
-                                          {pe.suggestions}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                } catch (e) {
-                                  return null;
-                                }
-                              })()}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                                    );
+                                  } catch (e) {
+                                    return null;
+                                  }
+                                })()}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="p-4 bg-muted/30 border-t flex justify-start">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="h-8 text-xs font-semibold"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `ต้องการลบแฟ้มประวัติของ "${selectedFolderSubject.first_name} ${selectedFolderSubject.last_name}" ใช่หรือไม่?`,
+                      )
+                    ) {
+                      removeSubject.mutate(selectedFolderSubject.id);
+                      setSelectedFolderSubject(null);
+                    }
+                  }}
+                >
+                  <Trash2 className="size-3.5 mr-1.5" /> ลบแฟ้มประวัติ
+                </Button>
+              </div>
+            </SafeDialogContent>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {selectedFolderSubject && (
+        <Dialog open={folderSurveyDialogOpen} onOpenChange={setFolderSurveyDialogOpen}>
+          <DialogContent className="max-w-xl max-h-[85vh] flex flex-col p-6 overflow-hidden">
+            <DialogHeader className="shrink-0 pb-2 border-b">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <FileText className="size-5 text-emerald-600" />
+                แก้ไขแบบสำรวจสิ่งแวดล้อมและสุขภาพเพิ่มเติม
+              </DialogTitle>
+
+              <DialogDescription className="text-xs">
+                อาสาสมัคร:{" "}
+                <span className="font-semibold text-foreground">
+                  {selectedFolderSubject.first_name} {selectedFolderSubject.last_name}
+                </span>{" "}
+                ({selectedFolderSubject.subject_code || "รอยืนยันรหัส"})
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex-1 overflow-y-auto pr-1 py-4 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5 col-span-2">
+                  <Label>ที่อยู่ปัจจุบัน</Label>
+                  <Input
+                    value={currentAddress}
+                    onChange={(e) => setCurrentAddress(e.target.value)}
+                    placeholder="เช่น หอพัก ชั้น 4 ไม่มีหน้าต่าง"
+                  />
                 </div>
-              )}
+                <div className="space-y-1.5">
+                  <Label>ภูมิลำเนาเดิม</Label>
+                  <Input
+                    value={hometownAddress}
+                    onChange={(e) => setHometownAddress(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ตรงกับที่อยู่ภูมิลำเนาเดิมหรือไม่</Label>
+                  <Select value={hometownMatch} onValueChange={setHometownMatch}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="yes">ใช่</SelectItem>
+                      <SelectItem value="no">ไม่ใช่</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ระยะเวลาพำนักในปัจจุบัน</Label>
+                  <Input
+                    value={residenceDuration}
+                    onChange={(e) => setResidenceDuration(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>การเปิดหน้าต่างรับลม</Label>
+                  <Input
+                    value={windowFrequency}
+                    onChange={(e) => setWindowFrequency(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>การใช้งานเครื่องปรับอากาศ</Label>
+                  <Select value={acFrequency} onValueChange={setAcFrequency}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="everyday">ทุกวัน</SelectItem>
+                      <SelectItem value="sometimes">เป็นบางวัน</SelectItem>
+                      <SelectItem value="never">ไม่เคย</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>การใช้งานเครื่องฟอกอากาศ</Label>
+                  <Select value={airPurifierUse} onValueChange={setAirPurifierUse}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="yes">ใช้</SelectItem>
+                      <SelectItem value="no">ไม่ใช้</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {airPurifierUse === "yes" && (
+                  <div className="space-y-1.5 col-span-2">
+                    <Label>ชั่วโมงเปิดเครื่องฟอกอากาศ</Label>
+                    <Input
+                      value={airPurifierHours}
+                      onChange={(e) => setAirPurifierHours(e.target.value)}
+                      placeholder="เช่น 8 ชม./วัน"
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label>การเปลี่ยนแผ่นกรองอากาศ</Label>
+                  <Select value={filterChangeFrequency} onValueChange={setFilterChangeFrequency}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ไม่เคยเปลี่ยน">ไม่เคยเปลี่ยน</SelectItem>
+                      <SelectItem value="ทุก 3-6 เดือน">ทุก 3-6 เดือน</SelectItem>
+                      <SelectItem value="ทุก 6-12 เดือน">ทุก 6-12 เดือน</SelectItem>
+                      <SelectItem value="มากกว่า 1 ปี">มากกว่า 1 ปี</SelectItem>
+                      <SelectItem value="อื่นๆ">อื่นๆ</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {filterChangeFrequency === "อื่นๆ" && (
+                  <div className="space-y-1.5 col-span-2">
+                    <Label>รายละเอียดการเปลี่ยนแผ่นกรองเพิ่มเติม</Label>
+                    <Input
+                      value={filterChangeOther}
+                      onChange={(e) => setFilterChangeOther(e.target.value)}
+                      placeholder="ระบุรายละเอียด"
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label>ประวัติการสูบบุหรี่</Label>
+                  <Select value={smokingStatus} onValueChange={setSmokingStatus}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="never">ไม่เคยสูบ</SelectItem>
+                      <SelectItem value="former">เคยสูบ (เลิกแล้ว)</SelectItem>
+                      <SelectItem value="current">สูบประจำ</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {smokingStatus && smokingStatus !== "never" && (
+                  <div className="space-y-1.5">
+                    <Label>ระยะเวลาการสูบ</Label>
+                    <Input
+                      value={smokingDuration}
+                      onChange={(e) => setSmokingDuration(e.target.value)}
+                      placeholder="เช่น 2 ปี"
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label>บุคคลในบ้านสูบบุหรี่</Label>
+                  <Select value={familySmoking} onValueChange={setFamilySmoking}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="มี">มี</SelectItem>
+                      <SelectItem value="ไม่มี">ไม่มี</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5 col-span-2 mt-2 pt-3 border-t">
+                  <Label className="text-rose-600 dark:text-rose-400 font-bold">
+                    ประวัติโรคหัวใจ/หลอดเลือด/ระบบประสาท
+                  </Label>
+                  <Select
+                    value={medicalDiagnosisRespiratory}
+                    onValueChange={setMedicalDiagnosisRespiratory}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือก" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="yes">มี</SelectItem>
+                      <SelectItem value="no">ไม่มี</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {medicalDiagnosisRespiratory === "yes" && (
+                  <div className="space-y-1.5 col-span-2">
+                    <Label>รายละเอียดโรคประจำตัว</Label>
+                    <Textarea
+                      value={medicalDiagnosisDetails}
+                      onChange={(e) => setMedicalDiagnosisDetails(e.target.value)}
+                      className="h-16 text-xs"
+                      placeholder="โปรดระบุรายละเอียดโรค"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Footer */}
-            <div className="p-4 bg-muted/30 border-t flex justify-start">
-              <Button
-                variant="destructive"
-                size="sm"
-                className="h-8 text-xs font-semibold"
-                onClick={() => {
-                  if (
-                    confirm(
-                      `ต้องการลบแฟ้มประวัติของ "${selectedFolderSubject.first_name} ${selectedFolderSubject.last_name}" ใช่หรือไม่?`,
-                    )
-                  ) {
-                    removeSubject.mutate(selectedFolderSubject.id);
-                    setSelectedFolderSubject(null);
-                  }
-                }}
-              >
-                <Trash2 className="size-3.5 mr-1.5" /> ลบแฟ้มประวัติ
+            <DialogFooter className="pt-3 border-t shrink-0 flex gap-2 justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setFolderSurveyDialogOpen(false)}>
+                ยกเลิก
               </Button>
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={saveFolderSurvey.isPending}
+                onClick={() => saveFolderSurvey.mutate()}
+              >
+                {saveFolderSurvey.isPending ? "กำลังบันทึก..." : "บันทึกแบบสำรวจ"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Edit Personal Info Dialog from Subject Folder */}
+      {selectedFolderSubject && (
+        <Dialog open={folderPersonalDialogOpen} onOpenChange={setFolderPersonalDialogOpen}>
+          <DialogContent className="max-w-xl max-h-[85vh] flex flex-col p-6 overflow-hidden">
+            <DialogHeader className="shrink-0 pb-2 border-b">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <User className="size-5 text-primary" />
+                แก้ไขข้อมูลส่วนตัวอาสาสมัคร
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                อาสาสมัคร:{" "}
+                <span className="font-semibold text-foreground">
+                  {selectedFolderSubject.first_name} {selectedFolderSubject.last_name}
+                </span>{" "}
+                ({selectedFolderSubject.subject_code || "รอยืนยันรหัส"})
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex-1 overflow-y-auto pr-1 py-4 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>คำนำหน้า</Label>
+                  <Select value={title} onValueChange={setTitle}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="เลือกคำนำหน้า" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="นาย">นาย</SelectItem>
+                      <SelectItem value="นาง">นาง</SelectItem>
+                      <SelectItem value="นางสาว">นางสาว</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ชื่อเล่น</Label>
+                  <Input value={nickname} onChange={(e) => setNickname(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ชื่อจริง</Label>
+                  <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>นามสกุล</Label>
+                  <Input value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>เพศ</Label>
+                  <Select value={gender} onValueChange={(v: any) => setGender(v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">ชาย</SelectItem>
+                      <SelectItem value="female">หญิง</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>อายุ (ปี)</Label>
+                  <Input type="number" value={age} onChange={(e) => setAge(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>น้ำหนัก (kg)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ส่วนสูง (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={heightCm}
+                    onChange={(e) => setHeightCm(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>เบอร์โทรศัพท์</Label>
+                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ช่องทางติดต่อสำรอง (Line / FB / IG)</Label>
+                  <Input
+                    value={contactChannel}
+                    onChange={(e) => setContactChannel(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ประเภทอาสาสมัคร</Label>
+                  <Select value={subjectType} onValueChange={setSubjectType}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="external">บุคคลภายนอก</SelectItem>
+                      <SelectItem value="internal">บุคลากร/นิสิตภายใน</SelectItem>
+                      <SelectItem value="reserve">อาสาสมัครสำรอง (Reserve)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>รหัสอาสาสมัคร</Label>
+                  <Input
+                    value={subjectCode}
+                    onChange={(e) => setSubjectCode(e.target.value)}
+                    placeholder="เช่น S-001"
+                  />
+                </div>
+                <div className="space-y-1.5 col-span-2">
+                  <Label>ที่อยู่ปัจจุบัน</Label>
+                  <Input
+                    value={currentAddress}
+                    onChange={(e) => setCurrentAddress(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5 col-span-2">
+                  <Label>หมายเหตุเกณฑ์ BMI</Label>
+                  <Input value={bmiNotes} onChange={(e) => setBmiNotes(e.target.value)} />
+                </div>
+              </div>
             </div>
+
+            <DialogFooter className="pt-3 border-t shrink-0 flex gap-2 justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setFolderPersonalDialogOpen(false)}>
+                ยกเลิก
+              </Button>
+              <Button
+                size="sm"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+                disabled={saveFolderPersonal.isPending}
+                onClick={() => saveFolderPersonal.mutate()}
+              >
+                {saveFolderPersonal.isPending ? "กำลังบันทึก..." : "บันทึกข้อมูลส่วนตัว"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Edit Bank Info Dialog from Subject Folder */}
+      {selectedFolderSubject && (
+        <Dialog open={folderBankDialogOpen} onOpenChange={setFolderBankDialogOpen}>
+          <DialogContent className="max-w-md max-h-[85vh] flex flex-col p-6 overflow-hidden">
+            <DialogHeader className="shrink-0 pb-2 border-b">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <CreditCard className="size-5 text-sky-500" />
+                แก้ไขข้อมูลการโอนเงินค่าตอบแทน
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                อาสาสมัคร:{" "}
+                <span className="font-semibold text-foreground">
+                  {selectedFolderSubject.first_name} {selectedFolderSubject.last_name}
+                </span>
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex-1 overflow-y-auto pr-1 py-4 space-y-4 text-xs">
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label>ชื่อธนาคาร</Label>
+                  <Input
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    placeholder="เช่น กสิกรไทย, ไทยพาณิชย์"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>เลขที่บัญชีธนาคาร</Label>
+                  <Input
+                    value={bankAccountNumber}
+                    onChange={(e) => setBankAccountNumber(e.target.value)}
+                    placeholder="เช่น 123-4-56789-0"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>ชื่อบัญชีธนาคาร</Label>
+                  <Input
+                    value={bankAccountName}
+                    onChange={(e) => setBankAccountName(e.target.value)}
+                    placeholder="ชื่อ-นามสกุล เจ้าของบัญชี"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>เบอร์พร้อมเพย์ (PromptPay)</Label>
+                  <Input
+                    value={promptpayNumber}
+                    onChange={(e) => setPromptpayNumber(e.target.value)}
+                    placeholder="เบอร์โทรศัพท์ หรือเลขบัตรประชาชน"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="pt-3 border-t shrink-0 flex gap-2 justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setFolderBankDialogOpen(false)}>
+                ยกเลิก
+              </Button>
+              <Button
+                size="sm"
+                className="bg-sky-600 hover:bg-sky-700 text-white"
+                disabled={saveFolderBank.isPending}
+                onClick={() => saveFolderBank.mutate()}
+              >
+                {saveFolderBank.isPending ? "กำลังบันทึก..." : "บันทึกข้อมูลการโอนเงิน"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Edit Initial Health History Dialog from Subject Folder */}
+      {selectedFolderSubject && (
+        <Dialog open={folderHealthDialogOpen} onOpenChange={setFolderHealthDialogOpen}>
+          <DialogContent className="max-w-xl max-h-[85vh] flex flex-col p-6 overflow-hidden">
+            <DialogHeader className="shrink-0 pb-2 border-b">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <FileText className="size-5 text-primary" />
+                แก้ไขประวัติสุขภาพเบื้องต้น
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                อาสาสมัคร:{" "}
+                <span className="font-semibold text-foreground">
+                  {selectedFolderSubject.first_name} {selectedFolderSubject.last_name}
+                </span>
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex-1 overflow-y-auto pr-1 py-4 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5 col-span-2">
+                  <Label>กลุ่มโรคภูมิแพ้</Label>
+                  <Select value={allergyGroup} onValueChange={(v: any) => setAllergyGroup(v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="allergic">กลุ่มภูมิแพ้</SelectItem>
+                      <SelectItem value="non_allergic">ไม่ใช่ภูมิแพ้</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {allergyGroup === "allergic" && (
+                  <>
+                    <div className="space-y-1.5 col-span-2">
+                      <Label>ได้รับการวินิจฉัยจากแพทย์หรือไม่</Label>
+                      <Select value={allergyDiagnosed} onValueChange={setAllergyDiagnosed}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="เลือก" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="yes">ใช่</SelectItem>
+                          <SelectItem value="no">ไม่ใช่</SelectItem>
+                          <SelectItem value="unsure">ไม่แน่ใจ</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5 col-span-2">
+                      <Label className="mb-1 block text-xs font-medium">
+                        อาการเมื่อสัมผัสฝุ่น (เลือกได้หลายข้อ)
+                      </Label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {ALLERGY_SYMPTOMS.map((s) => {
+                          const exists = allergySymptoms.includes(s);
+                          return (
+                            <label
+                              key={s}
+                              className="flex items-center gap-2 rounded-md border bg-background p-2 cursor-pointer hover:bg-accent/50"
+                            >
+                              <Checkbox
+                                checked={exists}
+                                onCheckedChange={() => {
+                                  setAllergySymptoms(
+                                    exists
+                                      ? allergySymptoms.filter((x) => x !== s)
+                                      : [...allergySymptoms, s],
+                                  );
+                                }}
+                              />
+                              <span className="text-xs">{s}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label>ความบ่อยของอาการ</Label>
+                      <Select value={symptomFrequency} onValueChange={setSymptomFrequency}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="เลือก" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">ไม่มี</SelectItem>
+                          <SelectItem value="rare">นาน ๆ ครั้ง</SelectItem>
+                          <SelectItem value="weekly">สัปดาห์ละครั้ง</SelectItem>
+                          <SelectItem value="daily">เกือบทุกวัน</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5 col-span-2">
+                      <Label>ผลกระทบของอาการต่อการดำเนินชีวิต</Label>
+                      <Textarea
+                        value={lifeImpact}
+                        onChange={(e) => setLifeImpact(e.target.value)}
+                        rows={2}
+                        className="text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5 col-span-2">
+                      <Label>ประวัติการใช้ยาแก้แพ้</Label>
+                      <Textarea
+                        value={antihistamineUse}
+                        onChange={(e) => setAntihistamineUse(e.target.value)}
+                        rows={2}
+                        className="text-xs"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="space-y-1.5 col-span-2 mt-2 pt-3 border-t">
+                  <Label>โรคระบบทางเดินหายใจอื่น (เช่น หอบหืด)</Label>
+                  <Textarea
+                    value={respiratoryDisease}
+                    onChange={(e) => setRespiratoryDisease(e.target.value)}
+                    rows={2}
+                    className="text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>พฤติกรรมสูบบุหรี่</Label>
+                  <Select value={smoking} onValueChange={setSmoking}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="never">ไม่เคยสูบ</SelectItem>
+                      <SelectItem value="former">เคยสูบ (เลิกแล้ว)</SelectItem>
+                      <SelectItem value="current">สูบประจำ</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="pt-3 border-t shrink-0 flex gap-2 justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setFolderHealthDialogOpen(false)}>
+                ยกเลิก
+              </Button>
+              <Button
+                size="sm"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+                disabled={saveFolderHealth.isPending}
+                onClick={() => saveFolderHealth.mutate()}
+              >
+                {saveFolderHealth.isPending ? "กำลังบันทึก..." : "บันทึกประวัติสุขภาพ"}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -3489,6 +4756,7 @@ function SubjectsPage() {
                   <SelectContent>
                     <SelectItem value="internal">ภายใน (Internal)</SelectItem>
                     <SelectItem value="external">ภายนอก (External)</SelectItem>
+                    <SelectItem value="reserve">สำรอง (Reserve)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -3619,6 +4887,164 @@ function SubjectsPage() {
                 </div>
               </div>
 
+              {/* แบบสำรวจสิ่งแวดล้อมและสุขภาพเพิ่มเติม */}
+              <div className="col-span-2 border-t pt-4 mt-2 space-y-4">
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 border-b pb-1.5">
+                  🏡 แบบสำรวจสิ่งแวดล้อมและสุขภาพเพิ่มเติม
+                </h4>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5 col-span-2">
+                    <Label>ที่อยู่ปัจจุบัน</Label>
+                    <Input
+                      value={currentAddress}
+                      onChange={(e) => setCurrentAddress(e.target.value)}
+                      placeholder="อธิบายลักษณะที่พักอาศัย เช่น หอพัก ชั้น 4 ไม่มีหน้าต่าง"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>ภูมิลำเนาเดิม</Label>
+                    <Input
+                      value={hometownAddress}
+                      onChange={(e) => setHometownAddress(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>ตรงกับที่อยู่ภูมิลำเนาเดิมหรือไม่</Label>
+                    <Select value={hometownMatch} onValueChange={setHometownMatch}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="เลือก" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="yes">ใช่</SelectItem>
+                        <SelectItem value="no">ไม่ใช่</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>ระยะเวลาพำนักในปัจจุบัน</Label>
+                    <Input
+                      value={residenceDuration}
+                      onChange={(e) => setResidenceDuration(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>การเปิดหน้าต่างรับลม</Label>
+                    <Input
+                      value={windowFrequency}
+                      onChange={(e) => setWindowFrequency(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>การใช้งานเครื่องปรับอากาศ</Label>
+                    <Select value={acFrequency} onValueChange={setAcFrequency}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="เลือก" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="everyday">ทุกวัน</SelectItem>
+                        <SelectItem value="sometimes">เป็นบางวัน</SelectItem>
+                        <SelectItem value="never">ไม่เคย</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>การใช้งานเครื่องฟอกอากาศ</Label>
+                    <Select value={airPurifierUse} onValueChange={setAirPurifierUse}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="เลือก" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="yes">ใช้</SelectItem>
+                        <SelectItem value="no">ไม่ใช้</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {airPurifierUse === "yes" && (
+                    <div className="space-y-1.5">
+                      <Label>ชั่วโมงเปิดเครื่องฟอกอากาศ</Label>
+                      <Input
+                        value={airPurifierHours}
+                        onChange={(e) => setAirPurifierHours(e.target.value)}
+                        placeholder="เช่น 8 ชม./วัน"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label>การเปลี่ยนแผ่นกรองอากาศ</Label>
+                    <Select value={filterChangeFrequency} onValueChange={setFilterChangeFrequency}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="เลือก" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ไม่เคยเปลี่ยน">ไม่เคยเปลี่ยน</SelectItem>
+                        <SelectItem value="ทุก 3-6 เดือน">ทุก 3-6 เดือน</SelectItem>
+                        <SelectItem value="ทุก 6-12 เดือน">ทุก 6-12 เดือน</SelectItem>
+                        <SelectItem value="มากกว่า 1 ปี">มากกว่า 1 ปี</SelectItem>
+                        <SelectItem value="อื่นๆ">อื่นๆ</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {filterChangeFrequency === "อื่นๆ" && (
+                    <div className="space-y-1.5 col-span-2">
+                      <Label>รายละเอียดการเปลี่ยนแผ่นกรองเพิ่มเติม</Label>
+                      <Input
+                        value={filterChangeOther}
+                        onChange={(e) => setFilterChangeOther(e.target.value)}
+                        placeholder="ระบุรายละเอียด"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label>ระยะเวลาการสูบบุหรี่</Label>
+                    <Input
+                      value={smokingDuration}
+                      onChange={(e) => setSmokingDuration(e.target.value)}
+                      placeholder="เช่น 2 ปี"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>บุคคลในบ้านสูบบุหรี่</Label>
+                    <Select value={familySmoking} onValueChange={setFamilySmoking}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="เลือก" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="มี">มี</SelectItem>
+                        <SelectItem value="ไม่มี">ไม่มี</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5 col-span-2 mt-4 pt-4 border-t">
+                    <Label className="text-rose-600 dark:text-rose-400 font-bold">
+                      ประวัติโรคหัวใจ/หลอดเลือด/ระบบประสาท
+                    </Label>
+                    <Select
+                      value={medicalDiagnosisRespiratory}
+                      onValueChange={setMedicalDiagnosisRespiratory}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="เลือก" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="yes">มี</SelectItem>
+                        <SelectItem value="no">ไม่มี</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {medicalDiagnosisRespiratory === "yes" && (
+                    <div className="space-y-1.5 col-span-2">
+                      <Label>รายละเอียดโรคประจำตัว</Label>
+                      <Textarea
+                        value={medicalDiagnosisDetails}
+                        onChange={(e) => setMedicalDiagnosisDetails(e.target.value)}
+                        className="h-16"
+                        placeholder="โปรดระบุรายละเอียดโรค"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {subjectType === "external" && (
                 <div className="col-span-2 border-t pt-4 mt-2 space-y-4">
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -3739,6 +5165,7 @@ function SubjectsPage() {
                     ภายใน (Internal - เช่น นักศึกษาวลัยลักษณ์)
                   </SelectItem>
                   <SelectItem value="external">ภายนอก (External - บุคคลภายนอก)</SelectItem>
+                  <SelectItem value="reserve">สำรอง (Reserve - อาสาสมัครสำรอง)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -3804,8 +5231,8 @@ function SubjectsPage() {
               value={
                 quotaRows.reduce((a, r) => a + (r.target_count ?? 0), 0)
                   ? (quotaRows.reduce((a, r) => a + (r.current_count ?? 0), 0) /
-                    quotaRows.reduce((a, r) => a + (r.target_count ?? 0), 0)) *
-                  100
+                      quotaRows.reduce((a, r) => a + (r.target_count ?? 0), 0)) *
+                    100
                   : 0
               }
               className="h-2"
@@ -4287,6 +5714,35 @@ function SubjectsPage() {
             </Table>
           </div>
 
+          {/* Reserve Subjects Summary Card */}
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mt-4 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-amber-500 text-white font-bold text-[10px] px-2 h-5">
+                  สำรอง
+                </Badge>
+                <h4 className="text-xs font-bold text-foreground">
+                  อาสาสมัครสำรอง (Reserve Subjects)
+                </h4>
+              </div>
+              <span className="text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                {
+                  rows.filter(
+                    (r: any) =>
+                      r.subject_type === "reserve" &&
+                      (r.status === "approved" || r.status === "completed"),
+                  ).length
+                }{" "}
+                คน
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              * รายชื่ออาสาสมัครสำรอง จะไม่ถูกนำไปนับรวมในเกณฑ์โควตาหลัก (สามารถมีจำนวนเกินได้)
+              และสามารถปรับเปลี่ยนประเภทกลับมาเป็นซับเจคจริง (ภายใน/ภายนอก)
+              ได้ตลอดเวลาเมื่อโควตาหลักว่าง
+            </p>
+          </div>
+
           <DialogFooter className="mt-4">
             <Button variant="ghost" onClick={() => setQuotaOpen(false)}>
               ปิดหน้าต่าง
@@ -4537,7 +5993,10 @@ function VitalsDialog({
       };
 
       if (existing.length > 0) {
-        const { error } = await supabase.from("vitals").update(payload as any).eq("id", existing[0].id);
+        const { error } = await supabase
+          .from("vitals")
+          .update(payload as any)
+          .eq("id", existing[0].id);
         if (error) throw error;
       } else {
         const { error } = await supabase.from("vitals").insert(payload as never);

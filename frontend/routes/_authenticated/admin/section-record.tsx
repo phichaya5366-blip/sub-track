@@ -68,6 +68,28 @@ const formatLocalDate = (date: Date): string => {
 
 import { Calendar as CalendarUI } from "@/components/ui/calendar";
 
+function formatDateSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defaultStr = "-") {
+  if (!dateVal) return defaultStr;
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return defaultStr;
+    return d.toLocaleDateString("th-TH", options);
+  } catch (e) {
+    return defaultStr;
+  }
+}
+
+function formatTimeSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defaultStr = "-") {
+  if (!dateVal) return defaultStr;
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return defaultStr;
+    return d.toLocaleTimeString("th-TH", options);
+  } catch (e) {
+    return defaultStr;
+  }
+}
+
 export const Route = createFileRoute("/_authenticated/admin/section-record")({
   component: SectionRecordPage,
 });
@@ -147,7 +169,8 @@ function SectionRecordPage() {
   const qc = useQueryClient();
 
   const triggerBackgroundSync = () => {
-    const savedUrl = typeof window !== "undefined" ? localStorage.getItem("srm_google_sheet_url") : null;
+    const savedUrl =
+      typeof window !== "undefined" ? localStorage.getItem("srm_google_sheet_url") : null;
     if (savedUrl) fetch(savedUrl, { mode: "no-cors" }).catch(() => {});
   };
 
@@ -158,7 +181,7 @@ function SectionRecordPage() {
   const [isEquipped, setIsEquipped] = useState(false);
   const [isRippling, setIsRippling] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
-  const [viewCollectedOnly, setViewCollectedOnly] = useState(false);
+  const [viewTab, setViewTab] = useState<"scheduled" | "completed" | "all">("scheduled");
 
   // Create Appointment states
   const [createOpen, setCreateOpen] = useState(false);
@@ -256,7 +279,7 @@ function SectionRecordPage() {
       setCreateOpen(false);
       setCreateSubjectId("");
       setAppointmentDate("");
-      
+
       const googleSheetUrl = localStorage.getItem("srm_google_sheet_url");
       if (googleSheetUrl) {
         fetch(googleSheetUrl, {
@@ -363,7 +386,12 @@ function SectionRecordPage() {
   const hasSessionModifier = (date: Date) => {
     return sessions.some((s) => {
       const sessionDate = new Date(s.scheduled_at);
-      const matchesStatus = viewCollectedOnly ? s.status === "completed" : s.status !== "completed";
+      const matchesStatus =
+        viewTab === "scheduled"
+          ? s.status !== "completed"
+          : viewTab === "completed"
+            ? s.status === "completed"
+            : true;
       return (
         matchesStatus &&
         sessionDate.getDate() === date.getDate() &&
@@ -385,12 +413,14 @@ function SectionRecordPage() {
       `${s.subjects?.first_name || ""} ${s.subjects?.last_name || ""}`.toLowerCase();
     const matchesSearch = subjectName.includes(searchTerm.toLowerCase());
 
-    // If status filter is "all", default to viewCollectedOnly status. Otherwise override.
+    // Filter by viewTab when statusFilter is "all"
     const matchesStatus =
       statusFilter === "all"
-        ? viewCollectedOnly
-          ? s.status === "completed"
-          : s.status !== "completed"
+        ? viewTab === "scheduled"
+          ? s.status !== "completed"
+          : viewTab === "completed"
+            ? s.status === "completed"
+            : true
         : s.status === statusFilter;
 
     return matchesDate && matchesSearch && matchesStatus;
@@ -545,12 +575,12 @@ function SectionRecordPage() {
                           <span className="h-3 w-px bg-border" />
                           <span className="flex items-center gap-1">
                             <CalendarIcon className="size-3.5" />
-                            {new Date(selectedSession.scheduled_at).toLocaleDateString("th-TH", {
+                            {formatDateSafe(selectedSession.scheduled_at, {
                               day: "numeric",
                               month: "short",
                               year: "numeric",
                             })}{" "}
-                            {new Date(selectedSession.scheduled_at).toLocaleTimeString("th-TH", {
+                            {formatTimeSafe(selectedSession.scheduled_at, {
                               hour: "2-digit",
                               minute: "2-digit",
                             })}{" "}
@@ -819,7 +849,7 @@ function SectionRecordPage() {
                     <Button
                       variant="outline"
                       onClick={() =>
-                        navigate({ to: `/admin/subjects?subjectId=${activeSubject.id}` })
+                        navigate({ to: "/admin/subjects", search: { subjectId: activeSubject.id } })
                       }
                       className="gap-2 text-xs font-bold border-primary/20 hover:bg-primary/5 text-primary shadow-xs"
                     >
@@ -863,7 +893,38 @@ function SectionRecordPage() {
                 <CalendarUI
                   mode="single"
                   selected={selectedDate}
-                  onSelect={setSelectedDate}
+                  onSelect={(date) => {
+                    setSelectedDate(date);
+                    if (date) {
+                      const dateScheduledCount = sessions.filter((s) => {
+                        const d = new Date(s.scheduled_at);
+                        return (
+                          s.status !== "completed" &&
+                          d.getDate() === date.getDate() &&
+                          d.getMonth() === date.getMonth() &&
+                          d.getFullYear() === date.getFullYear()
+                        );
+                      }).length;
+
+                      const dateCompletedCount = sessions.filter((s) => {
+                        const d = new Date(s.scheduled_at);
+                        return (
+                          s.status === "completed" &&
+                          d.getDate() === date.getDate() &&
+                          d.getMonth() === date.getMonth() &&
+                          d.getFullYear() === date.getFullYear()
+                        );
+                      }).length;
+
+                      if (
+                        viewTab === "scheduled" &&
+                        dateScheduledCount === 0 &&
+                        dateCompletedCount > 0
+                      ) {
+                        setViewTab("completed");
+                      }
+                    }
+                  }}
                   modifiers={{
                     hasSession: hasSessionModifier,
                   }}
@@ -899,17 +960,17 @@ function SectionRecordPage() {
                 )}
 
                 {/* Tab Switcher Toggles (Dashboard Style) */}
-                <div className="flex gap-1 bg-slate-100/60 dark:bg-slate-950/20 p-1 rounded-lg w-full max-w-[280px] border border-slate-200/30 dark:border-slate-800/30 text-[10px] select-none">
+                <div className="flex gap-1 bg-slate-100/60 dark:bg-slate-950/20 p-1 rounded-lg w-full max-w-[340px] border border-slate-200/30 dark:border-slate-800/30 text-[10px] select-none">
                   <button
                     type="button"
                     className={cn(
                       "flex-1 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center justify-center gap-1",
-                      !viewCollectedOnly
+                      viewTab === "scheduled"
                         ? "bg-background text-foreground shadow-xs border border-slate-200/20 dark:border-slate-800/25"
                         : "text-muted-foreground hover:text-foreground",
                     )}
                     onClick={() => {
-                      setViewCollectedOnly(false);
+                      setViewTab("scheduled");
                       setStatusFilter("all");
                     }}
                   >
@@ -920,17 +981,33 @@ function SectionRecordPage() {
                     type="button"
                     className={cn(
                       "flex-1 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center justify-center gap-1",
-                      viewCollectedOnly
+                      viewTab === "completed"
                         ? "bg-background text-foreground shadow-xs border border-slate-200/20 dark:border-slate-800/25"
                         : "text-muted-foreground hover:text-foreground",
                     )}
                     onClick={() => {
-                      setViewCollectedOnly(true);
+                      setViewTab("completed");
                       setStatusFilter("all");
                     }}
                   >
                     <CheckCircle2 className="size-3" />
                     เก็บข้อมูลแล้ว ({sessions.filter((s: any) => s.status === "completed").length})
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex-1 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center justify-center gap-1",
+                      viewTab === "all"
+                        ? "bg-background text-foreground shadow-xs border border-slate-200/20 dark:border-slate-800/25"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => {
+                      setViewTab("all");
+                      setStatusFilter("all");
+                    }}
+                  >
+                    <ClipboardList className="size-3" />
+                    ทั้งหมด ({sessions.length})
                   </button>
                 </div>
               </div>
@@ -940,15 +1017,21 @@ function SectionRecordPage() {
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5 col-span-2">
                   <h4 className="text-xs font-bold text-foreground">
-                    {viewCollectedOnly ? "เก็บข้อมูลแล้วตามวันที่" : "ผู้เข้าทดลองตามวันที่"}{" "}
+                    {viewTab === "completed"
+                      ? "เก็บข้อมูลแล้วตามวันที่"
+                      : viewTab === "all"
+                        ? "รายการนัดหมายทั้งหมดตามวันที่"
+                        : "ผู้เข้าทดลองตามวันที่"}{" "}
                     {selectedDate
                       ? `(${selectedDate.toLocaleDateString("th-TH", { day: "numeric", month: "short" })})`
                       : "(ทั้งหมด)"}
                   </h4>
                   <p className="text-[10px] text-muted-foreground">
-                    {viewCollectedOnly
+                    {viewTab === "completed"
                       ? "รายชื่ออาสาสมัครที่บันทึกข้อมูลเสร็จสิ้นแล้ว"
-                      : "รายชื่อนัดหมายการทดลองที่ต้องลงบันทึกวันนี้"}
+                      : viewTab === "all"
+                        ? "รายชื่อนัดหมายทั้งหมดทั้งที่เสร็จสิ้นและรอดำเนินการ"
+                        : "รายชื่อนัดหมายการทดลองที่ต้องลงบันทึกวันนี้"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
@@ -993,8 +1076,63 @@ function SectionRecordPage() {
                   กำลังโหลดข้อมูลการทดลอง…
                 </div>
               ) : filteredSessions.length === 0 ? (
-                <div className="text-center py-12 text-xs text-muted-foreground select-none">
-                  ไม่พบรายการนัดหมายการทดลอง
+                <div className="text-center py-10 text-xs text-muted-foreground select-none space-y-3">
+                  <p>
+                    {viewTab === "scheduled"
+                      ? "ไม่พบรายการนัดหมายที่รอดำเนินการ"
+                      : viewTab === "completed"
+                        ? "ไม่พบรายการที่เก็บข้อมูลเสร็จแล้ว"
+                        : "ไม่พบรายการนัดหมาย"}
+                    {selectedDate
+                      ? ` ในวันที่ ${selectedDate.toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`
+                      : ""}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {selectedDate &&
+                      sessions.some((s) => {
+                        const d = new Date(s.scheduled_at);
+                        return (
+                          s.status === "completed" &&
+                          d.getDate() === selectedDate.getDate() &&
+                          d.getMonth() === selectedDate.getMonth() &&
+                          d.getFullYear() === selectedDate.getFullYear()
+                        );
+                      }) &&
+                      viewTab !== "completed" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs text-emerald-600 border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 gap-1.5 cursor-pointer"
+                          onClick={() => setViewTab("completed")}
+                        >
+                          <CheckCircle2 className="size-3.5 text-emerald-500" />
+                          ดูรายการที่เก็บข้อมูลเสร็จแล้ว (
+                          {
+                            sessions.filter((s) => {
+                              const d = new Date(s.scheduled_at);
+                              return (
+                                s.status === "completed" &&
+                                d.getDate() === selectedDate.getDate() &&
+                                d.getMonth() === selectedDate.getMonth() &&
+                                d.getFullYear() === selectedDate.getFullYear()
+                              );
+                            }).length
+                          }{" "}
+                          รายการ)
+                        </Button>
+                      )}
+                    {viewTab !== "all" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs text-primary cursor-pointer border border-primary/20"
+                        onClick={() => setViewTab("all")}
+                      >
+                        <ClipboardList className="size-3.5 mr-1" />
+                        แสดงรายการทั้งหมด ({sessions.length})
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
@@ -1095,7 +1233,8 @@ function SectionRecordPage() {
                 <SelectContent>
                   {subjects.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.subject_code ? `${s.subject_code} ` : ""}{s.first_name} {s.last_name}
+                      {s.subject_code ? `${s.subject_code} ` : ""}
+                      {s.first_name} {s.last_name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1206,7 +1345,8 @@ function SectionRecordPage() {
                 <SelectContent>
                   {subjects.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.subject_code ? `${s.subject_code} ` : ""}{s.first_name} {s.last_name}
+                      {s.subject_code ? `${s.subject_code} ` : ""}
+                      {s.first_name} {s.last_name}
                     </SelectItem>
                   ))}
                   {subjects.length === 0 && (

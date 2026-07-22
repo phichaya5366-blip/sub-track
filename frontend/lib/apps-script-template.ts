@@ -137,7 +137,7 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
         else if (r.status === "rejected") status_str = "ปฏิเสธ";
 
         var gender_str = r.gender === "male" ? "ชาย" : (r.gender === "female" ? "หญิง" : "-");
-        var subject_type = r.subject_type === "internal" ? "ภายใน" : (r.subject_type === "external" ? "ภายนอก" : "-");
+        var subject_type = r.subject_type === "internal" ? "ภายใน" : (r.subject_type === "external" ? "ภายนอก" : (r.subject_type === "reserve" ? "สำรอง" : (r.subject_type || "-")));
 
         var hometown_match = "-";
         if (surveyNotes.hometown_match === "yes") hometown_match = "ใช่";
@@ -194,7 +194,14 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
           consent: "ยอมรับ",
           phone: f(r.phone),
           contact_channel: f(r.contact_channel),
-          bank_info: f((r.bank_name || "-") + " " + (r.bank_account_number || "-") + " " + (r.bank_account_name || "-") + " " + (r.promptpay_number || "-"))
+          bank_info: (() => {
+            var bParts = [];
+            if (r.bank_name) bParts.push(r.bank_name);
+            if (r.bank_account_number) bParts.push("เลขบัญชี: " + r.bank_account_number);
+            if (r.bank_account_name) bParts.push("ชื่อบัญชี: " + r.bank_account_name);
+            if (r.promptpay_number) bParts.push("พร้อมเพย์: " + r.promptpay_number);
+            return bParts.length > 0 ? bParts.join(" | ") : "-";
+          })()
         });
 
         // ---------------- Sessions Logic ----------------
@@ -516,7 +523,8 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
         var endTimeStr = (endHour < 10 ? "0" + endHour : endHour) + ":" + endMinStr;
         
         var sc = app.subject_code && app.subject_code !== "-" ? app.subject_code : app.name;
-        var detailsDisplay = sc + " " + timeStr + "-" + endTimeStr;
+        var statusTag = app.status === "completed" ? " [เสร็จแล้ว]" : (app.status === "in_progress" ? " [กำลังทดลอง]" : "");
+        var detailsDisplay = sc + " " + timeStr + "-" + endTimeStr + statusTag;
         
         if (!schedule[formattedDate]) {
           schedule[formattedDate] = { morning: [], afternoon: [], detailsArr: [] };

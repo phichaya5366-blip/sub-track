@@ -35,6 +35,28 @@ import {
   type AvailableTime,
 } from "@/lib/form-constants";
 
+function formatDateSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defaultStr = "-") {
+  if (!dateVal) return defaultStr;
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return defaultStr;
+    return d.toLocaleDateString("th-TH", options);
+  } catch (e) {
+    return defaultStr;
+  }
+}
+
+function formatTimeSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defaultStr = "-") {
+  if (!dateVal) return defaultStr;
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return defaultStr;
+    return d.toLocaleTimeString("th-TH", options);
+  } catch (e) {
+    return defaultStr;
+  }
+}
+
 export const Route = createFileRoute("/_authenticated/me")({
   component: MyApplicationPage,
 });
@@ -358,27 +380,28 @@ function MyApplicationPage() {
                 ) : mySessions && mySessions.length > 0 ? (
                   <div className="space-y-3">
                     {mySessions.map((session: any) => {
-                      const dateStr = new Date(session.scheduled_at).toLocaleDateString("th-TH", {
+                      const dateStr = formatDateSafe(session.scheduled_at, {
                         weekday: "long",
                         year: "numeric",
                         month: "long",
                         day: "numeric",
                       });
-                      const startTime = new Date(session.scheduled_at).toLocaleTimeString("th-TH", {
+                      const startTime = formatTimeSafe(session.scheduled_at, {
                         hour: "2-digit",
                         minute: "2-digit",
                       });
                       const endTime = session.scheduled_end_time
-                        ? new Date(session.scheduled_end_time).toLocaleTimeString("th-TH", {
+                        ? formatTimeSafe(session.scheduled_end_time, {
                             hour: "2-digit",
                             minute: "2-digit",
                           })
-                        : new Date(
-                            new Date(session.scheduled_at).getTime() + 3 * 60 * 60 * 1000,
-                          ).toLocaleTimeString("th-TH", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          });
+                        : formatTimeSafe(
+                            new Date(session.scheduled_at || 0).getTime() + 3 * 60 * 60 * 1000,
+                            {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          );
 
                       return (
                         <div
@@ -479,7 +502,7 @@ function MyApplicationPage() {
         )}
       </header>
 
-      <Stepper step={step} totalSteps={totalSteps} />
+      <Stepper step={step} totalSteps={totalSteps} onStepClick={setStep} />
 
       <Card>
         <CardHeader>
@@ -557,22 +580,35 @@ function MyApplicationPage() {
   );
 }
 
-function Stepper({ step, totalSteps }: { step: number; totalSteps: number }) {
+function Stepper({
+  step,
+  totalSteps,
+  onStepClick,
+}: {
+  step: number;
+  totalSteps: number;
+  onStepClick?: (n: number) => void;
+}) {
   const steps = Array.from({ length: totalSteps }, (_, i) => i + 1);
   return (
     <div className="flex items-center gap-2">
       {steps.map((n) => (
         <div key={n} className="flex items-center gap-2 flex-1">
-          <div
+          <button
+            type="button"
+            onClick={() => onStepClick?.(n)}
+            disabled={!onStepClick}
+            title={`ไปยังขั้นตอนที่ ${n}`}
             className={cn(
-              "size-7 rounded-full grid place-items-center text-xs font-semibold border",
+              "size-7 rounded-full grid place-items-center text-xs font-semibold border transition-all select-none",
+              onStepClick ? "cursor-pointer hover:scale-110 active:scale-95" : "",
               step >= n
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-card text-muted-foreground",
+                ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                : "bg-card text-muted-foreground hover:bg-accent",
             )}
           >
             {step > n ? <CheckCircle2 className="size-4" /> : n}
-          </div>
+          </button>
           {n < totalSteps && (
             <div className={cn("h-px flex-1", step > n ? "bg-primary" : "bg-border")} />
           )}

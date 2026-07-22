@@ -33,7 +33,7 @@ const subjectNav: NavItem[] = [{ to: "/me", label: "My Application", icon: Users
 
 export function AppShell({ children, role }: { children: ReactNode; role: AppRole }) {
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const pathname = useRouterState({ select: (s) => s?.location?.pathname ?? "" });
   const nav = role === "admin" ? adminNav : subjectNav;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -105,7 +105,9 @@ export function AppShell({ children, role }: { children: ReactNode; role: AppRol
 
         <nav className="flex-1 p-3 space-y-1">
           {nav.map((item) => {
-            const active = item.exact ? pathname === item.to : pathname.startsWith(item.to);
+            const active = item.exact
+              ? pathname === item.to
+              : Boolean(pathname && pathname.startsWith(item.to));
             const Icon = item.icon;
             const isSubjectsLink = item.to === "/admin/subjects";
             const showBadge = isSubjectsLink && pendingCount > 0;

@@ -898,18 +898,21 @@ export function ExperimentWizardDialog({ sessionId, onClose }: WizardProps) {
             </div>
             <div className="flex gap-2 mr-6">
               {[1, 2, 3, 4, 5].map((n) => (
-                <div
+                <button
                   key={n}
-                  className={`size-6 rounded-full text-xs font-medium grid place-items-center border ${
+                  type="button"
+                  onClick={() => setStep(n)}
+                  title={`ไปยังขั้นตอนที่ ${n}`}
+                  className={`size-7 rounded-full text-xs font-bold grid place-items-center border transition-all cursor-pointer hover:scale-110 active:scale-95 ${
                     step === n
-                      ? "bg-primary text-primary-foreground border-primary"
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs ring-2 ring-primary/20"
                       : step > n
-                        ? "bg-emerald-500/10 text-emerald-500 border-emerald-500"
-                        : "bg-muted text-muted-foreground"
+                        ? "bg-emerald-500/10 text-emerald-600 border-emerald-500 hover:bg-emerald-500/20"
+                        : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
                   }`}
                 >
-                  {step > n ? <Check className="size-3" /> : n}
-                </div>
+                  {step > n ? <Check className="size-3.5" /> : n}
+                </button>
               ))}
             </div>
           </div>
