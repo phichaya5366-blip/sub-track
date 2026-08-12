@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -91,6 +91,11 @@ function formatTimeSafe(dateVal: any, options?: Intl.DateTimeFormatOptions, defa
 }
 
 export const Route = createFileRoute("/_authenticated/admin/section-record")({
+  validateSearch: (search: Record<string, unknown>) => {
+    return {
+      addForSubject: typeof search.addForSubject === "string" ? search.addForSubject : undefined,
+    };
+  },
   component: SectionRecordPage,
 });
 
@@ -186,9 +191,18 @@ function SectionRecordPage() {
   // Create Appointment states
   const [createOpen, setCreateOpen] = useState(false);
   const [createSubjectId, setCreateSubjectId] = useState("");
+  const [subjectSearchTerm, setSubjectSearchTerm] = useState("");
   const [createTime, setCreateTime] = useState("09:00");
   const [createEndTime, setCreateEndTime] = useState("12:00");
   const [appointmentDate, setAppointmentDate] = useState("");
+
+  const search = Route.useSearch() as { addForSubject?: string };
+  useEffect(() => {
+    if (search?.addForSubject) {
+      setCreateSubjectId(search.addForSubject);
+      setCreateOpen(true);
+    }
+  }, [search?.addForSubject]);
 
   const checkOverlap = (
     allSessions: any[],
@@ -213,8 +227,11 @@ function SectionRecordPage() {
 
     for (const s of allSessions) {
       if (excludeSessionId && s.id === excludeSessionId) continue;
+      if (!s.scheduled_at) continue;
 
       const sStart = new Date(s.scheduled_at);
+      if (isNaN(sStart.getTime())) continue;
+
       const sh = sStart.getHours();
       const sm = sStart.getMinutes();
       const defaultEnd = `${String((sh + 3) % 24).padStart(2, "0")}:${String(sm).padStart(2, "0")}`;
@@ -276,8 +293,13 @@ function SectionRecordPage() {
       toast.success("เพิ่มนัดหมายแล้ว");
       triggerBackgroundSync();
       qc.invalidateQueries({ queryKey: ["sessions"] });
+      qc.invalidateQueries({ queryKey: ["all-subjects-for-appointment"] });
+      qc.invalidateQueries({ queryKey: ["approved-subjects"] });
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      qc.invalidateQueries({ queryKey: ["quota-summary"] });
       setCreateOpen(false);
       setCreateSubjectId("");
+      setSubjectSearchTerm("");
       setAppointmentDate("");
 
       const googleSheetUrl = localStorage.getItem("srm_google_sheet_url");
@@ -330,16 +352,32 @@ function SectionRecordPage() {
     setIsEquipped(false);
   }, [selectedSessionId]);
 
-  const { data: subjects = [] } = useQuery({
-    queryKey: ["approved-subjects"],
+  // Fetch ALL subjects in the database so admin can schedule round 1, round 2, or re-record for anyone
+  const { data: rawSubjects = [] } = useQuery({
+    queryKey: ["all-subjects-for-appointment"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("subjects")
-        .select("id, first_name, last_name, status, subject_code")
-        .eq("status", "approved");
+        .select("id, first_name, last_name, nickname, status, subject_code, created_at");
+      if (error) throw error;
       return data ?? [];
     },
   });
+
+  const subjects = useMemo(() => {
+    return [...rawSubjects].sort((a: any, b: any) => {
+      const codeA = a.subject_code || "";
+      const codeB = b.subject_code || "";
+      if (codeA && codeB) {
+        return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: "base" });
+      }
+      if (codeA) return -1;
+      if (codeB) return 1;
+      const nameA = `${a.first_name || ""} ${a.last_name || ""}`;
+      const nameB = `${b.first_name || ""} ${b.last_name || ""}`;
+      return nameA.localeCompare(nameB, "th");
+    });
+  }, [rawSubjects]);
 
   const { data: sessions = [], isLoading } = useQuery({
     queryKey: ["sessions"],
@@ -448,6 +486,36 @@ function SectionRecordPage() {
     return ` (ครั้งที่ ${index + 1})`;
   };
 
+  const filteredSubjectsForSelect = useMemo(() => {
+    if (!subjectSearchTerm.trim()) return subjects;
+    const term = subjectSearchTerm.toLowerCase().trim();
+    return subjects.filter((s: any) => {
+      const code = (s.subject_code || "").toLowerCase();
+      const name = `${s.first_name || ""} ${s.last_name || ""}`.toLowerCase();
+      const nick = (s.nickname || "").toLowerCase();
+      return code.includes(term) || name.includes(term) || nick.includes(term);
+    });
+  }, [subjects, subjectSearchTerm]);
+
+  const getSubjectSessionHint = (subId: string) => {
+    const subSessions = sessions.filter((s: any) => s.subject_id === subId);
+    const completedCount = subSessions.filter((s: any) => s.status === "completed").length;
+    const scheduledCount = subSessions.filter(
+      (s: any) => s.status === "scheduled" || s.status === "in_progress",
+    ).length;
+
+    if (completedCount === 0 && scheduledCount === 0) {
+      return "รอบที่ 1 (ยังไม่เคยเก็บ)";
+    }
+    if (completedCount > 0 && scheduledCount === 0) {
+      return `รอบที่ ${completedCount + 1} (เสร็จแล้ว ${completedCount} ครั้ง)`;
+    }
+    if (scheduledCount > 0) {
+      return `มีคิวนัดแล้ว ${scheduledCount} คิว (เสร็จแล้ว ${completedCount} ครั้ง)`;
+    }
+    return `รอบที่ ${completedCount + 1}`;
+  };
+
   const updateSession = useMutation({
     mutationFn: async (input: {
       id: string;
@@ -480,6 +548,10 @@ function SectionRecordPage() {
       toast.success("แก้ไขนัดหมายเรียบร้อย");
       triggerBackgroundSync();
       qc.invalidateQueries({ queryKey: ["sessions"] });
+      qc.invalidateQueries({ queryKey: ["all-subjects-for-appointment"] });
+      qc.invalidateQueries({ queryKey: ["approved-subjects"] });
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      qc.invalidateQueries({ queryKey: ["quota-summary"] });
       setEditingSession(null);
     },
     onError: (e: Error) => toast.error(e.message),
@@ -487,17 +559,37 @@ function SectionRecordPage() {
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
+      const sess = sessions.find((s: any) => s.id === id);
+      const subId = sess?.subject_id;
+
       const { error } = await supabase.from("lab_sessions").delete().eq("id", id);
       if (error) throw error;
+
+      if (subId) {
+        const { data: remainingSessions } = await supabase
+          .from("lab_sessions")
+          .select("id, status")
+          .eq("subject_id", subId);
+
+        const hasCompleted = remainingSessions?.some((s: any) => s.status === "completed");
+        if (!hasCompleted) {
+          await supabase
+            .from("subjects")
+            .update({ status: "approved" as any })
+            .eq("id", subId);
+        }
+      }
     },
     onSuccess: () => {
       toast.success("ลบนัดหมายแล้ว");
       triggerBackgroundSync();
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      // Clear active selection if deleted
-      if (selectedSessionId === selectedSessionId) {
-        setSelectedSessionId(null);
-      }
+      qc.invalidateQueries({ queryKey: ["all-subjects-for-appointment"] });
+      qc.invalidateQueries({ queryKey: ["approved-subjects"] });
+      qc.invalidateQueries({ queryKey: ["subjects-list"] });
+      qc.invalidateQueries({ queryKey: ["quota-summary"] });
+      qc.invalidateQueries({ queryKey: ["pending-subjects-count"] });
+      setSelectedSessionId(null);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1225,16 +1317,17 @@ function SectionRecordPage() {
               <Input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">อาสาสมัคร (เฉพาะที่อนุมัติแล้ว)</Label>
+              <Label className="text-xs font-semibold">อาสาสมัคร</Label>
               <Select value={editSubjectId} onValueChange={setEditSubjectId}>
                 <SelectTrigger>
                   <SelectValue placeholder="เลือกอาสาสมัคร" />
                 </SelectTrigger>
-                <SelectContent>
-                  {subjects.map((s) => (
+                <SelectContent className="max-h-64">
+                  {subjects.map((s: any) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.subject_code ? `${s.subject_code} ` : ""}
+                      {s.subject_code ? `[${s.subject_code}] ` : ""}
                       {s.first_name} {s.last_name}
+                      {s.nickname ? ` (${s.nickname})` : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1295,14 +1388,22 @@ function SectionRecordPage() {
       </Dialog>
 
       {/* CREATE SESSION SCHEDULE DIALOG */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) {
+            setSubjectSearchTerm("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-semibold text-base">เพิ่มนัดหมาย</DialogTitle>
+            <DialogTitle className="font-semibold text-base">เพิ่มนัดหมาย / เพิ่มรอบการทดลอง</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold">วันที่</Label>
+              <Label className="text-xs font-semibold">วันที่นัดหมาย</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -1336,27 +1437,65 @@ function SectionRecordPage() {
                 </PopoverContent>
               </Popover>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">อาสาสมัคร (เฉพาะที่อนุมัติแล้ว)</Label>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">เลือกอาสาสมัคร (ทุกท่านในระบบ)</Label>
+                <span className="text-[10px] text-muted-foreground">
+                  พบ {filteredSubjectsForSelect.length} / {subjects.length} ท่าน
+                </span>
+              </div>
+
+              {/* Quick Search */}
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  placeholder="ค้นหาชื่อ, สกุล, รหัส (เช่น S01, สมชาย)..."
+                  value={subjectSearchTerm}
+                  onChange={(e) => setSubjectSearchTerm(e.target.value)}
+                  className="pl-8 text-xs h-8"
+                />
+                {subjectSearchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSubjectSearchTerm("")}
+                    className="absolute right-2.5 top-2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
               <Select value={createSubjectId} onValueChange={setCreateSubjectId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="เลือกอาสาสมัคร" />
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="-- แตะเพื่อเลือกอาสาสมัคร --" />
                 </SelectTrigger>
-                <SelectContent>
-                  {subjects.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.subject_code ? `${s.subject_code} ` : ""}
-                      {s.first_name} {s.last_name}
+                <SelectContent className="max-h-64">
+                  {filteredSubjectsForSelect.map((s: any) => (
+                    <SelectItem key={s.id} value={s.id} className="py-2 cursor-pointer">
+                      <div className="flex flex-col text-left">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs text-foreground">
+                            {s.subject_code ? `[${s.subject_code}] ` : ""}
+                            {s.first_name} {s.last_name}
+                            {s.nickname ? ` (${s.nickname})` : ""}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground">
+                          {getSubjectSessionHint(s.id)}
+                        </span>
+                      </div>
                     </SelectItem>
                   ))}
-                  {subjects.length === 0 && (
-                    <div className="p-2 text-xs text-muted-foreground">
-                      ยังไม่มีรายชื่อที่อนุมัติ
+                  {filteredSubjectsForSelect.length === 0 && (
+                    <div className="p-3 text-center text-xs text-muted-foreground">
+                      {subjectSearchTerm ? "ไม่พบอาสาสมัครที่ตรงกับคำค้นหา" : "ไม่มีรายชื่ออาสาสมัครในระบบ"}
                     </div>
                   )}
                 </SelectContent>
               </Select>
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">เวลาเริ่มต้น</Label>
@@ -1384,14 +1523,20 @@ function SectionRecordPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setCreateOpen(false)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setCreateOpen(false);
+                setSubjectSearchTerm("");
+              }}
+            >
               ยกเลิก
             </Button>
             <Button
               onClick={() => createAppointment.mutate()}
               disabled={createAppointment.isPending}
             >
-              บันทึก
+              บันทึกนัดหมาย
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1404,7 +1549,10 @@ function SectionRecordPage() {
           onClose={() => {
             setActiveSessionId(null);
             qc.invalidateQueries({ queryKey: ["sessions"] });
+            qc.invalidateQueries({ queryKey: ["all-subjects-for-appointment"] });
             qc.invalidateQueries({ queryKey: ["approved-subjects"] });
+            qc.invalidateQueries({ queryKey: ["subjects-list"] });
+            qc.invalidateQueries({ queryKey: ["quota-summary"] });
           }}
         />
       )}

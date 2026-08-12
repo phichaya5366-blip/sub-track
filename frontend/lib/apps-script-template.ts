@@ -23,6 +23,25 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
       return val;
     }
 
+    function formatTime(val) {
+      if (val === undefined || val === null || val === "" || String(val).trim() === "" || String(val).trim() === "-") return "-";
+      var s = String(val).trim();
+      if (s.indexOf("'") === 0) return s;
+      var num = Number(s);
+      if (!isNaN(num) && num > 0 && num < 1) {
+        var totalSeconds = Math.round(num * 86400);
+        var hours = Math.floor(totalSeconds / 3600);
+        var mins = Math.floor((totalSeconds % 3600) / 60);
+        var hStr = (hours < 10 ? "0" : "") + hours;
+        var mStr = (mins < 10 ? "0" : "") + mins;
+        return "'" + hStr + ":" + mStr;
+      }
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
+        return "'" + s;
+      }
+      return s;
+    }
+
     function sortData(arr) {
       if (!arr || !Array.isArray(arr)) return [];
       return arr.sort(function(a, b) {
@@ -214,8 +233,8 @@ export const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
             var parsed = typeof sec === "string" ? JSON.parse(sec) : sec;
             var comfortVal = parsed.comfort_rating !== undefined ? parsed.comfort_rating : (parsed.comfort !== undefined ? parsed.comfort : "-");
             return {
-              start: parsed.start_time || "-",
-              end: parsed.end_time || "-",
+              start: formatTime(parsed.start_time),
+              end: formatTime(parsed.end_time),
               comfort: comfortVal !== "-" ? String(comfortVal) : "-",
               symptoms: Array.isArray(parsed.symptoms) && parsed.symptoms.length > 0 ? parsed.symptoms.join(", ") : "-",
               other: parsed.other_symptoms || "-"

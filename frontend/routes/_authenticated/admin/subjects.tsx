@@ -1,5 +1,5 @@
 import { useState, useEffect, Fragment, Component, type ReactNode } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -86,6 +86,25 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ALLERGY_SYMPTOMS, AVAILABLE_TIMES, type AvailableTime } from "@/lib/form-constants";
 
 // Custom BMI Categorization Helper (3 levels matching the new requirement)
+const formatTime = (val: any) => {
+  if (val === undefined || val === null || val === "" || String(val).trim() === "" || String(val).trim() === "-") return "-";
+  const s = String(val).trim();
+  if (s.indexOf("'") === 0) return s;
+  const num = Number(s);
+  if (!isNaN(num) && num > 0 && num < 1) {
+    const totalSeconds = Math.round(num * 86400);
+    const hours = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const hStr = hours < 10 ? `0${hours}` : `${hours}`;
+    const mStr = mins < 10 ? `0${mins}` : `${mins}`;
+    return `'${hStr}:${mStr}`;
+  }
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+};
+
 function getBmiCategory(bmi: number | null) {
   if (!bmi)
     return {
@@ -225,6 +244,7 @@ export const Route = createFileRoute("/_authenticated/admin/subjects")({
 });
 
 function SubjectsPage() {
+  const navigate = useNavigate();
   const searchParams = Route.useSearch();
   const subjectIdFromSearch = searchParams?.subjectId;
   const qc = useQueryClient();
@@ -822,8 +842,8 @@ function SubjectsPage() {
                 : "-";
           const syms = parsed.symptoms || [];
           return {
-            start: parsed.start_time || "-",
-            end: parsed.end_time || "-",
+            start: formatTime(parsed.start_time),
+            end: formatTime(parsed.end_time),
             comfort: comfortVal !== "-" ? String(comfortVal) : "-",
             symptoms: Array.isArray(syms) ? syms.join(", ") : syms || "-",
             other: parsed.other_symptoms || "-",
@@ -1333,8 +1353,8 @@ function SubjectsPage() {
                   ? parsed.comfort
                   : "-";
             return {
-              start: parsed.start_time || "-",
-              end: parsed.end_time || "-",
+              start: formatTime(parsed.start_time),
+              end: formatTime(parsed.end_time),
               comfort: comfortVal !== "-" ? String(comfortVal) : "-",
               symptoms:
                 Array.isArray(parsed.symptoms) && parsed.symptoms.length > 0
@@ -2577,7 +2597,22 @@ function SubjectsPage() {
                             <Button
                               size="sm"
                               variant="ghost"
+                              className="h-8 w-8 p-0 animate-fade-in cursor-pointer text-muted-foreground hover:text-primary"
+                              title="นัดหมายการทดลอง / เพิ่มรอบ"
+                              onClick={() => {
+                                navigate({
+                                  to: "/admin/section-record",
+                                  search: { addForSubject: r.id },
+                                });
+                              }}
+                            >
+                              <Calendar className="size-4" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
                               className="h-8 w-8 p-0 animate-fade-in cursor-pointer"
+                              title="เปิดแฟ้มประวัติส่วนตัว"
                               onClick={() => {
                                 setSelectedFolderSubject(r);
                                 setDetailTab("personal");
@@ -3564,14 +3599,45 @@ function SubjectsPage() {
                 {/* Tab 3: ข้อมูลระหว่างการทดลอง */}
                 {detailTab === "during" && (
                   <div className="space-y-5 animate-in fade-in duration-200">
-                    <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                      <ClipboardList className="size-4 text-emerald-500" />
-                      บันทึกและผลสัมฤทธิ์จากการทดลอง
-                    </h4>
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                        <ClipboardList className="size-4 text-emerald-500" />
+                        บันทึกและผลสัมฤทธิ์จากการทดลอง
+                      </h4>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="text-xs h-7 gap-1 font-semibold text-primary border-primary/30 hover:bg-primary/10 cursor-pointer"
+                        onClick={() => {
+                          const id = selectedFolderSubject.id;
+                          setSelectedFolderSubject(null);
+                          navigate({
+                            to: "/admin/section-record",
+                            search: { addForSubject: id },
+                          });
+                        }}
+                      >
+                        <Plus className="size-3.5" /> เพิ่มนัดหมาย / เพิ่มรอบ
+                      </Button>
+                    </div>
                     {!Array.isArray(selectedFolderSubject.lab_sessions) ||
                     selectedFolderSubject.lab_sessions.length === 0 ? (
-                      <div className="text-center py-6 border rounded-xl text-xs text-muted-foreground bg-muted/10 border-dashed">
-                        ไม่มีประวัติคิวงานการทดลองของอาสาสมัครท่านนี้
+                      <div className="text-center py-8 border rounded-xl text-xs text-muted-foreground bg-muted/10 border-dashed space-y-3">
+                        <p>ไม่มีประวัติคิวงานการทดลองของอาสาสมัครท่านนี้</p>
+                        <Button
+                          size="sm"
+                          className="text-xs font-semibold gap-1.5"
+                          onClick={() => {
+                            const id = selectedFolderSubject.id;
+                            setSelectedFolderSubject(null);
+                            navigate({
+                              to: "/admin/section-record",
+                              search: { addForSubject: id },
+                            });
+                          }}
+                        >
+                          <Calendar className="size-3.5" /> นัดหมายการทดลองรอบที่ 1
+                        </Button>
                       </div>
                     ) : (
                       <div className="space-y-3">
